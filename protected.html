@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #152238;
+    --card: #1E3050;
+    --card-border: #2C4066;
+    --accent: #D9A94F;
+    --accent-dim: #B88F42;
+    --text: #F3F0E8;
+    --text-muted: #93A0B8;
+    --error: #E37B6B;
+    --success: #7FBF9E;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    background: radial-gradient(ellipse at top, #1A2C4A 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100%;
+  }
+
+  .checking {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 60px 24px;
+  }
+
+  #app { display: none; }
+  #app.active { display: block; }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--card-border);
+  }
+
+  header .brand {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.2rem;
+  }
+
+  header .who {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+
+  header .who .email { color: var(--accent); }
+
+  button.ghost {
+    background: transparent;
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+  button.ghost:hover { border-color: var(--accent); }
+
+  nav.tabs {
+    display: flex;
+    gap: 6px;
+    padding: 16px 28px 0 28px;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  nav.tabs button {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 500;
+    padding: 10px 6px;
+    cursor: pointer;
+  }
+
+  nav.tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+
+  nav.tabs button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 28px;
+  }
+
+  section.view { display: none; }
+  section.view.active { display: block; }
+
+  h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.6rem;
+    margin: 0 0 6px 0;
+  }
+
+  p.desc {
+    color: var(--text-muted);
+    line-height: 1.6;
+    margin: 0 0 24px 0;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+
+  label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin: 0 0 6px 0;
+  }
+
+  input {
+    width: 100%;
+    background: #16243E;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 11px 12px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.95rem;
+    outline: none;
+    max-width: 360px;
+  }
+  input:focus { border-color: var(--accent); }
+
+  button.submit {
+    padding: 10px 18px;
+    background: var(--accent);
+    color: #1A2438;
+    border: none;
+    border-radius: 8px;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  button.submit:hover { background: var(--accent-dim); }
+
+  .message {
+    margin-top: 12px;
+    font-size: 0.85rem;
+    display: none;
+  }
+  .message.error { display: block; color: var(--error); }
+  .message.success { display: block; color: var(--success); }
+
+  .card-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.1rem;
+    margin: 0 0 16px 0;
+  }
+
+  .card-subtitle {
+    font-size: 0.95rem;
+    color: var(--text-muted);
+    margin: 20px 0 10px 0;
+    font-weight: 500;
+  }
+
+  .stats-row {
+    display: flex;
+    gap: 32px;
+    flex-wrap: wrap;
+  }
+
+  .stat-value {
+    font-family: 'Fraunces', serif;
+    font-size: 2rem;
+    color: var(--accent);
+  }
+
+  .stat-label {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    margin-top: 2px;
+  }
+
+  .habit-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--card-border);
+  }
+  .habit-row:last-child { border-bottom: none; }
+
+  .habit-row input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .objetivo-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .objetivo-row input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .objetivo-row input[type="text"] {
+    max-width: none;
+  }
+
+  .objetivo-row button.remove {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 1.1rem;
+    padding: 0 6px;
+    flex-shrink: 0;
+  }
+  .objetivo-row button.remove:hover { color: var(--error); }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+  }
+
+  select {
+    width: 100%;
+    background: #16243E;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 11px 12px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.95rem;
+    outline: none;
+  }
+  select:focus { border-color: var(--accent); }
+
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 16, 28, 0.7);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+  .modal-overlay.active { display: flex; }
+
+  .modal-box {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 28px;
+    width: 100%;
+    max-width: 420px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .mov-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--card-border);
+    font-size: 0.9rem;
+  }
+  .mov-row:last-child { border-bottom: none; }
+
+  .mov-main { display: flex; flex-direction: column; gap: 2px; }
+  .mov-cat { color: var(--text); font-weight: 500; }
+  .mov-meta { color: var(--text-muted); font-size: 0.8rem; }
+  .mov-amount { font-family: 'Fraunces', serif; font-size: 1.05rem; color: var(--accent); white-space: nowrap; }
+  .mov-img-link { color: var(--text-muted); font-size: 0.8rem; text-decoration: underline; cursor: pointer; }
+  .empty-note { color: var(--text-muted); font-size: 0.9rem; padding: 8px 0; }
+</style>
+</head>
+<body>
+
+<p id="checking" class="checking">Comprobando tu sesión…</p>
+
+<div id="app">
+  <header>
+    <div class="brand">Mi panel</div>
+    <div class="who">
+      <span>Hola, <span id="user-email" class="email"></span></span>
+      <button id="logout-btn" class="ghost">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-target="view-habitos">Hábitos</button>
+    <button class="tab-btn" data-target="view-finanzas">Finanzas</button>
+    <button class="tab-btn" data-target="view-gimnasio">Gimnasio</button>
+    <button class="tab-btn" data-target="view-perfil">Perfil</button>
+  </nav>
+
+  <main>
+    <section id="view-habitos" class="view active">
+      <h1>Hábitos</h1>
+      <p class="desc">Estadísticas de cumplimiento y el registro de hoy.</p>
+
+      <div class="card">
+        <div class="stats-row">
+          <div class="stat">
+            <div class="stat-value" id="stat-habitos">–</div>
+            <div class="stat-label">% hábitos hoy</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-objetivos">–</div>
+            <div class="stat-label">% objetivos hoy</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-calificacion">–</div>
+            <div class="stat-label">Calificación del día</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Últimos 14 días</h2>
+        <canvas id="chart-diario" height="90"></canvas>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Cumplimiento por hábito (últimos 30 días)</h2>
+        <canvas id="chart-habitos" height="90"></canvas>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Track del día — <span id="fecha-hoy"></span></h2>
+        <div id="habit-checklist"></div>
+
+        <h3 class="card-subtitle">Objetivos de hoy</h3>
+        <div id="objetivos-list"></div>
+        <button id="add-objetivo-btn" class="ghost" type="button">+ Añadir objetivo</button>
+
+        <div style="margin-top: 20px;">
+          <button id="save-track-btn" class="submit">Guardar track del día</button>
+        </div>
+        <p id="track-message" class="message"></p>
+      </div>
+    </section>
+
+    <section id="view-finanzas" class="view">
+      <h1>Finanzas</h1>
+      <p class="desc">Resumen de tus movimientos y registro rápido de nuevos.</p>
+
+      <div class="card">
+        <div class="stats-row">
+          <div class="stat">
+            <div class="stat-value" id="stat-ahorros">–</div>
+            <div class="stat-label">Ahorros</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-gastos">–</div>
+            <div class="stat-label">Gastos</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-ingresos">–</div>
+            <div class="stat-label">Ingresos</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value" id="stat-prestamos">–</div>
+            <div class="stat-label">Préstamos</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Total por categoría</h2>
+        <canvas id="chart-clase" height="90"></canvas>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 16px;">
+          <h2 class="card-title" style="margin:0;">Movimientos recientes</h2>
+          <button id="open-modal-btn" class="submit" type="button">+ Agregar movimiento</button>
+        </div>
+        <div id="movimientos-list"></div>
+      </div>
+    </section>
+
+    <div id="modal-overlay" class="modal-overlay">
+      <div class="modal-box">
+        <h2 class="card-title">Formulario Contabilidad</h2>
+        <form id="modal-form">
+          <label for="modal-clase">Clase</label>
+          <select id="modal-clase" required>
+            <option value="" disabled selected>Selecciona una clase</option>
+            <option value="Ahorros">Ahorros</option>
+            <option value="Gastos">Gastos</option>
+            <option value="Ingresos">Ingresos</option>
+            <option value="Prestamos">Prestamos</option>
+          </select>
+
+          <label for="modal-subclase" style="margin-top:14px;">Subclase</label>
+          <select id="modal-subclase" required>
+            <option value="" disabled selected>Selecciona una subclase</option>
+          </select>
+
+          <label for="modal-cantidad" style="margin-top:14px;">Cantidad</label>
+          <input id="modal-cantidad" type="number" step="0.01" placeholder="0.00" required />
+
+          <label for="modal-comentario" style="margin-top:14px;">Comentario</label>
+          <input id="modal-comentario" type="text" placeholder="Opcional" />
+
+          <label for="modal-imagen" style="margin-top:14px;">Imagen (opcional)</label>
+          <input id="modal-imagen" type="file" accept="image/*" />
+
+          <div style="display:flex; gap:10px; margin-top:22px;">
+            <button type="submit" class="submit">Guardar</button>
+            <button type="button" id="close-modal-btn" class="ghost">Cancelar</button>
+          </div>
+          <p id="modal-message" class="message"></p>
+        </form>
+      </div>
+    </div>
+
+    <section id="view-gimnasio" class="view">
+      <h1>Gimnasio</h1>
+      <p class="desc">Próximamente.</p>
+    </section>
+
+    <section id="view-perfil" class="view">
+      <h1>Perfil</h1>
+      <div class="card">
+        <label for="full-name">Nombre completo</label>
+        <input id="full-name" type="text" placeholder="Tu nombre" />
+        <div style="margin-top: 14px;">
+          <button id="save-btn" class="submit">Guardar nombre</button>
+        </div>
+        <p id="save-message" class="message"></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  const SUPABASE_URL = "https://rbtpoimqjkvqjavyhraq.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_fMl9t_40foHczMLT2yS2QA_mpKbIPkG";
+
+  const { createClient } = supabase;
+  const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const checking = document.getElementById('checking');
+  const app = document.getElementById('app');
+  const userEmail = document.getElementById('user-email');
+  const logoutBtn = document.getElementById('logout-btn');
+  const fullNameInput = document.getElementById('full-name');
+  const saveBtn = document.getElementById('save-btn');
+  const saveMessage = document.getElementById('save-message');
+
+  let currentUserId = null;
+
+  // ── Navegación entre pestañas ─────────────────────────────
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const views = document.querySelectorAll('.view');
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabBtns.forEach(b => b.classList.remove('active'));
+      views.forEach(v => v.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.target).classList.add('active');
+    });
+  });
+
+  // ── Sesión ─────────────────────────────────────────────────
+  client.auth.getSession().then(async ({ data }) => {
+    if (!data.session) {
+      window.location.href = 'index.html';
+      return;
+    }
+    currentUserId = data.session.user.id;
+    checking.style.display = 'none';
+    app.classList.add('active');
+    userEmail.textContent = data.session.user.email;
+
+    const { data: profile, error } = await client
+      .from('profiles')
+      .select('full_name')
+      .eq('id', currentUserId)
+      .single();
+
+    if (!error && profile) {
+      fullNameInput.value = profile.full_name || '';
+    }
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    saveBtn.disabled = true;
+    const { error } = await client
+      .from('profiles')
+      .update({ full_name: fullNameInput.value })
+      .eq('id', currentUserId);
+
+    saveBtn.disabled = false;
+    saveMessage.textContent = error ? 'No se pudo guardar: ' + error.message : 'Guardado.';
+    saveMessage.className = 'message ' + (error ? 'error' : 'success');
+  });
+
+  logoutBtn.addEventListener('click', async () => {
+    await client.auth.signOut();
+    window.location.href = 'index.html';
+  });
+
+  // ── Dashboard de Hábitos ──────────────────────────────────
+  const HABITS = ['Rutina Diurna', 'Rutina Vespertina', 'Rutina Nocturna', 'Tomar Agua', 'Estudiar', 'Videos', 'Excel'];
+
+  function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  const habitChecklist = document.getElementById('habit-checklist');
+  const objetivosList = document.getElementById('objetivos-list');
+  const addObjetivoBtn = document.getElementById('add-objetivo-btn');
+  const saveTrackBtn = document.getElementById('save-track-btn');
+  const trackMessage = document.getElementById('track-message');
+  document.getElementById('fecha-hoy').textContent = todayStr();
+
+  // Pintar las casillas de hábitos
+  HABITS.forEach(habito => {
+    const row = document.createElement('div');
+    row.className = 'habit-row';
+    row.innerHTML = `<input type="checkbox" data-habito="${habito}" id="habit-${habito}" />
+                      <label for="habit-${habito}" style="margin:0; color: var(--text); cursor: pointer;">${habito}</label>`;
+    habitChecklist.appendChild(row);
+  });
+
+  function addObjetivoRow(texto = '', hecho = false) {
+    const row = document.createElement('div');
+    row.className = 'objetivo-row';
+    row.innerHTML = `
+      <input type="checkbox" class="objetivo-check" ${hecho ? 'checked' : ''} />
+      <input type="text" class="objetivo-text" placeholder="Escribe un objetivo..." value="${texto.replace(/"/g, '&quot;')}" />
+      <button type="button" class="remove">✕</button>
+    `;
+    row.querySelector('.remove').addEventListener('click', () => row.remove());
+    objetivosList.appendChild(row);
+  }
+
+  addObjetivoBtn.addEventListener('click', () => addObjetivoRow());
+
+  // Cargar lo que ya se haya guardado hoy (si el usuario vuelve a entrar)
+  async function loadToday() {
+    const fecha = todayStr();
+
+    const { data: logs } = await client
+      .from('habit_logs')
+      .select('habito, hecho')
+      .eq('user_id', currentUserId)
+      .eq('fecha', fecha);
+
+    (logs || []).forEach(l => {
+      const cb = document.querySelector(`#habit-${CSS.escape(l.habito)}`);
+      if (cb) cb.checked = l.hecho;
+    });
+
+    const { data: objetivos } = await client
+      .from('habit_objectives')
+      .select('objetivo, hecho')
+      .eq('user_id', currentUserId)
+      .eq('fecha', fecha);
+
+    objetivosList.innerHTML = '';
+    if (objetivos && objetivos.length > 0) {
+      objetivos.forEach(o => addObjetivoRow(o.objetivo, o.hecho));
+    } else {
+      addObjetivoRow();
+    }
+  }
+
+  // Guardar el track del día
+  saveTrackBtn.addEventListener('click', async () => {
+    saveTrackBtn.disabled = true;
+    const fecha = todayStr();
+
+    const habitRows = HABITS.map(habito => ({
+      user_id: currentUserId,
+      fecha,
+      habito,
+      hecho: document.querySelector(`#habit-${CSS.escape(habito)}`).checked
+    }));
+
+    const { error: habitError } = await client
+      .from('habit_logs')
+      .upsert(habitRows, { onConflict: 'user_id,fecha,habito' });
+
+    const objetivoRows = [...objetivosList.querySelectorAll('.objetivo-row')]
+      .map(row => ({
+        texto: row.querySelector('.objetivo-text').value.trim(),
+        hecho: row.querySelector('.objetivo-check').checked
+      }))
+      .filter(o => o.texto.length > 0);
+
+    await client.from('habit_objectives').delete().eq('user_id', currentUserId).eq('fecha', fecha);
+
+    let objetivoError = null;
+    if (objetivoRows.length > 0) {
+      const { error } = await client.from('habit_objectives').insert(
+        objetivoRows.map(o => ({ user_id: currentUserId, fecha, objetivo: o.texto, hecho: o.hecho }))
+      );
+      objetivoError = error;
+    }
+
+    saveTrackBtn.disabled = false;
+    const error = habitError || objetivoError;
+    trackMessage.textContent = error ? 'No se pudo guardar: ' + error.message : 'Guardado correctamente.';
+    trackMessage.className = 'message ' + (error ? 'error' : 'success');
+
+    await loadStats();
+  });
+
+  // Estadísticas y gráficos
+  let chartDiario = null;
+  let chartHabitos = null;
+
+  async function loadStats() {
+    const fecha = todayStr();
+
+    const since = new Date();
+    since.setDate(since.getDate() - 29);
+    const sinceStr = since.getFullYear() + '-' + String(since.getMonth() + 1).padStart(2, '0') + '-' + String(since.getDate()).padStart(2, '0');
+
+    const { data: allLogs } = await client
+      .from('habit_logs')
+      .select('fecha, habito, hecho')
+      .eq('user_id', currentUserId)
+      .gte('fecha', sinceStr)
+      .order('fecha');
+
+    const { data: allObjetivos } = await client
+      .from('habit_objectives')
+      .select('fecha, hecho')
+      .eq('user_id', currentUserId)
+      .gte('fecha', sinceStr);
+
+    const logs = allLogs || [];
+    const objetivos = allObjetivos || [];
+
+    // Stats de hoy
+    const todayLogs = logs.filter(l => l.fecha === fecha);
+    const todayObjetivos = objetivos.filter(o => o.fecha === fecha);
+    const pctHabitosHoy = todayLogs.length > 0 ? (todayLogs.filter(l => l.hecho).length / todayLogs.length) * 100 : 0;
+    const pctObjetivosHoy = todayObjetivos.length > 0 ? (todayObjetivos.filter(o => o.hecho).length / todayObjetivos.length) * 100 : 0;
+    const calificacionHoy = todayObjetivos.length > 0 ? (pctHabitosHoy + pctObjetivosHoy) / 2 : pctHabitosHoy;
+
+    document.getElementById('stat-habitos').textContent = Math.round(pctHabitosHoy) + '%';
+    document.getElementById('stat-objetivos').textContent = Math.round(pctObjetivosHoy) + '%';
+    document.getElementById('stat-calificacion').textContent = Math.round(calificacionHoy) + '%';
+
+    // Serie de últimos 14 días
+    const days = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+    }
+
+    const dailyScores = days.map(day => {
+      const dayLogs = logs.filter(l => l.fecha === day);
+      const dayObjetivos = objetivos.filter(o => o.fecha === day);
+      if (dayLogs.length === 0 && dayObjetivos.length === 0) return null;
+      const pctH = dayLogs.length > 0 ? (dayLogs.filter(l => l.hecho).length / dayLogs.length) * 100 : null;
+      const pctO = dayObjetivos.length > 0 ? (dayObjetivos.filter(o => o.hecho).length / dayObjetivos.length) * 100 : null;
+      if (pctH === null) return pctO;
+      if (pctO === null) return pctH;
+      return (pctH + pctO) / 2;
+    });
+
+    if (chartDiario) chartDiario.destroy();
+    chartDiario = new Chart(document.getElementById('chart-diario'), {
+      type: 'line',
+      data: {
+        labels: days.map(d => d.slice(5)),
+        datasets: [{
+          label: 'Calificación del día (%)',
+          data: dailyScores,
+          borderColor: '#D9A94F',
+          backgroundColor: 'rgba(217,169,79,0.15)',
+          spanGaps: true,
+          tension: 0.3,
+          fill: true
+        }]
+      },
+      options: {
+        scales: {
+          y: { min: 0, max: 100, ticks: { color: '#93A0B8' }, grid: { color: '#2C4066' } },
+          x: { ticks: { color: '#93A0B8' }, grid: { display: false } }
+        },
+        plugins: { legend: { labels: { color: '#F3F0E8' } } }
+      }
+    });
+
+    // Cumplimiento por hábito
+    const habitPct = HABITS.map(h => {
+      const hLogs = logs.filter(l => l.habito === h);
+      if (hLogs.length === 0) return 0;
+      return Math.round((hLogs.filter(l => l.hecho).length / hLogs.length) * 100);
+    });
+
+    if (chartHabitos) chartHabitos.destroy();
+    chartHabitos = new Chart(document.getElementById('chart-habitos'), {
+      type: 'bar',
+      data: {
+        labels: HABITS,
+        datasets: [{
+          label: '% cumplido',
+          data: habitPct,
+          backgroundColor: '#D9A94F'
+        }]
+      },
+      options: {
+        scales: {
+          y: { min: 0, max: 100, ticks: { color: '#93A0B8' }, grid: { color: '#2C4066' } },
+          x: { ticks: { color: '#93A0B8' }, grid: { display: false } }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+  }
+
+  // ── Dashboard de Finanzas ──────────────────────────────────
+  const SUBCLASES = {
+    Ahorros: ['Prestamos', 'Sobrante'],
+    Gastos: ['Despensa', 'Gustos', 'Compras', 'Servicios', 'Transporte', 'Restaurantes'],
+    Ingresos: ['Transferencia', 'Otros'],
+    Prestamos: ['Joza', 'Esteban']
+  };
+
+  const openModalBtn = document.getElementById('open-modal-btn');
+  const closeModalBtn = document.getElementById('close-modal-btn');
+  const modalOverlay = document.getElementById('modal-overlay');
+  const modalForm = document.getElementById('modal-form');
+  const modalClase = document.getElementById('modal-clase');
+  const modalSubclase = document.getElementById('modal-subclase');
+  const modalCantidad = document.getElementById('modal-cantidad');
+  const modalComentario = document.getElementById('modal-comentario');
+  const modalImagen = document.getElementById('modal-imagen');
+  const modalMessage = document.getElementById('modal-message');
+  const movimientosList = document.getElementById('movimientos-list');
+
+  openModalBtn.addEventListener('click', () => {
+    modalForm.reset();
+    modalSubclase.innerHTML = '<option value="" disabled selected>Selecciona una clase primero</option>';
+    modalMessage.textContent = '';
+    modalMessage.className = 'message';
+    modalOverlay.classList.add('active');
+  });
+
+  closeModalBtn.addEventListener('click', () => modalOverlay.classList.remove('active'));
+  modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) modalOverlay.classList.remove('active');
+  });
+
+  modalClase.addEventListener('change', () => {
+    const subs = SUBCLASES[modalClase.value] || [];
+    modalSubclase.innerHTML = '<option value="" disabled selected>Selecciona una subclase</option>' +
+      subs.map(s => `<option value="${s}">${s}</option>`).join('');
+  });
+
+  modalForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = modalForm.querySelector('button.submit');
+    submitBtn.disabled = true;
+    modalMessage.textContent = '';
+    modalMessage.className = 'message';
+
+    let imagenUrl = null;
+    const file = modalImagen.files[0];
+
+    if (file) {
+      const path = `${currentUserId}/${Date.now()}_${file.name}`;
+      const { error: uploadError } = await client.storage.from('recibos').upload(path, file);
+      if (uploadError) {
+        submitBtn.disabled = false;
+        modalMessage.textContent = 'No se pudo subir la imagen: ' + uploadError.message;
+        modalMessage.className = 'message error';
+        return;
+      }
+      imagenUrl = path;
+    }
+
+    const { error } = await client.from('accounting_entries').insert({
+      user_id: currentUserId,
+      clase: modalClase.value,
+      subclase: modalSubclase.value,
+      cantidad: parseFloat(modalCantidad.value),
+      comentario: modalComentario.value || null,
+      imagen_url: imagenUrl
+    });
+
+    submitBtn.disabled = false;
+
+    if (error) {
+      modalMessage.textContent = 'No se pudo guardar: ' + error.message;
+      modalMessage.className = 'message error';
+      return;
+    }
+
+    modalOverlay.classList.remove('active');
+    await loadFinanzas();
+  });
+
+  function formatMoney(n) {
+    return n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
+  }
+
+  let chartClase = null;
+
+  async function loadFinanzas() {
+    const { data: entries, error } = await client
+      .from('accounting_entries')
+      .select('id, fecha, clase, subclase, cantidad, comentario, imagen_url')
+      .eq('user_id', currentUserId)
+      .order('fecha', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    const rows = entries || [];
+
+    // Totales por clase
+    const totales = { Ahorros: 0, Gastos: 0, Ingresos: 0, Prestamos: 0 };
+    rows.forEach(r => { totales[r.clase] = (totales[r.clase] || 0) + Number(r.cantidad); });
+
+    document.getElementById('stat-ahorros').textContent = formatMoney(totales.Ahorros);
+    document.getElementById('stat-gastos').textContent = formatMoney(totales.Gastos);
+    document.getElementById('stat-ingresos').textContent = formatMoney(totales.Ingresos);
+    document.getElementById('stat-prestamos').textContent = formatMoney(totales.Prestamos);
+
+    if (chartClase) chartClase.destroy();
+    chartClase = new Chart(document.getElementById('chart-clase'), {
+      type: 'bar',
+      data: {
+        labels: ['Ahorros', 'Gastos', 'Ingresos', 'Prestamos'],
+        datasets: [{
+          label: 'Total',
+          data: [totales.Ahorros, totales.Gastos, totales.Ingresos, totales.Prestamos],
+          backgroundColor: '#D9A94F'
+        }]
+      },
+      options: {
+        scales: {
+          y: { ticks: { color: '#93A0B8' }, grid: { color: '#2C4066' } },
+          x: { ticks: { color: '#93A0B8' }, grid: { display: false } }
+        },
+        plugins: { legend: { display: false } }
+      }
+    });
+
+    // Lista de movimientos recientes
+    movimientosList.innerHTML = '';
+    if (rows.length === 0) {
+      movimientosList.innerHTML = '<p class="empty-note">Todavía no hay movimientos registrados.</p>';
+      return;
+    }
+
+    rows.slice(0, 15).forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'mov-row';
+      row.innerHTML = `
+        <div class="mov-main">
+          <span class="mov-cat">${r.clase} — ${r.subclase}</span>
+          <span class="mov-meta">${r.fecha}${r.comentario ? ' · ' + r.comentario : ''}</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          ${r.imagen_url ? '<span class="mov-img-link" data-path="' + r.imagen_url + '">Ver imagen</span>' : ''}
+          <span class="mov-amount">${formatMoney(Number(r.cantidad))}</span>
+        </div>
+      `;
+      movimientosList.appendChild(row);
+    });
+
+    movimientosList.querySelectorAll('.mov-img-link').forEach(link => {
+      link.addEventListener('click', async () => {
+        const { data, error } = await client.storage.from('recibos').createSignedUrl(link.dataset.path, 60);
+        if (!error && data) window.open(data.signedUrl, '_blank');
+      });
+    });
+  }
+
+  // Cargar todo cuando ya sabemos quién es el usuario
+  const originalSessionThen = client.auth.getSession();
+  originalSessionThen.then(async ({ data }) => {
+    if (!data.session) return;
+    await loadToday();
+    await loadStats();
+    await loadFinanzas();
+  });
+</script>
+
+</body>
+</html>
