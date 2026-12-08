@@ -1,384 +1,297 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Acceder</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #152238;
-    --card: #1E3050;
-    --card-border: #2C4066;
-    --accent: #D9A94F;
-    --accent-dim: #B88F42;
-    --text: #F3F0E8;
-    --text-muted: #93A0B8;
-    --error: #E37B6B;
-    --success: #7FBF9E;
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body {
-    height: 100%;
-    margin: 0;
-  }
-
-  body {
-    background: radial-gradient(ellipse at top, #1A2C4A 0%, var(--bg) 60%);
-    color: var(--text);
-    font-family: 'Inter', sans-serif;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-  }
-
-  .wrap {
-    width: 100%;
-    max-width: 380px;
-  }
-
-  .brand {
-    text-align: left;
-    margin-bottom: 28px;
-  }
-
-  .brand h1 {
-    font-family: 'Fraunces', serif;
-    font-weight: 600;
-    font-size: 2rem;
-    margin: 0 0 6px 0;
-    letter-spacing: -0.01em;
-  }
-
-  .brand p {
-    color: var(--text-muted);
-    margin: 0;
-    font-size: 0.95rem;
-  }
-
-  .card {
-    background: var(--card);
-    border: 1px solid var(--card-border);
-    border-radius: 14px;
-    padding: 28px;
-  }
-
-  .tabs {
-    display: flex;
-    gap: 4px;
-    background: rgba(0,0,0,0.18);
-    border-radius: 9px;
-    padding: 4px;
-    margin-bottom: 24px;
-  }
-
-  .tab {
-    flex: 1;
-    text-align: center;
-    padding: 8px 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--text-muted);
-    font-family: inherit;
-    font-size: 0.9rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-  }
-
-  .tab.active {
-    background: var(--accent);
-    color: #1A2438;
-  }
-
-  form { display: none; }
-  form.active { display: block; }
-
-  label {
-    display: block;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin: 16px 0 6px 0;
-  }
-
-  label:first-of-type { margin-top: 0; }
-
-  input {
-    width: 100%;
-    background: #16243E;
-    border: 1px solid var(--card-border);
-    border-radius: 8px;
-    padding: 11px 12px;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 0.95rem;
-    outline: none;
-    transition: border-color 0.15s ease;
-  }
-
-  input:focus {
-    border-color: var(--accent);
-  }
-
-  input::placeholder {
-    color: #5A6A8A;
-  }
-
-  button.submit {
-    width: 100%;
-    margin-top: 22px;
-    padding: 12px 0;
-    background: var(--accent);
-    color: #1A2438;
-    border: none;
-    border-radius: 8px;
-    font-family: inherit;
-    font-weight: 600;
-    font-size: 0.95rem;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-
-  button.submit:hover { background: var(--accent-dim); }
-  button.submit:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .message {
-    margin-top: 16px;
-    font-size: 0.85rem;
-    padding: 10px 12px;
-    border-radius: 8px;
-    display: none;
-  }
-
-  .message.error {
-    display: block;
-    background: rgba(227, 123, 107, 0.12);
-    color: var(--error);
-    border: 1px solid rgba(227, 123, 107, 0.3);
-  }
-
-  .message.success {
-    display: block;
-    background: rgba(127, 191, 158, 0.12);
-    color: var(--success);
-    border: 1px solid rgba(127, 191, 158, 0.3);
-  }
-
-  .session-view { display: none; text-align: center; }
-  .session-view.active { display: block; }
-  .session-view p { color: var(--text-muted); margin-bottom: 18px; word-break: break-all; }
-  .session-view strong { color: var(--text); }
-
-  button.logout {
-    background: transparent;
-    border: 1px solid var(--card-border);
-    color: var(--text);
-    padding: 10px 18px;
-    border-radius: 8px;
-    font-family: inherit;
-    cursor: pointer;
-  }
-  button.logout:hover { border-color: var(--accent); }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mi panel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
-<div class="wrap">
-  <div class="brand">
-    <h1>Bienvenido</h1>
-    <p>Accede o crea una cuenta para continuar</p>
+  <!-- ═══════════════ VISTA DE INICIO DE SESIÓN ═══════════════ -->
+  <section id="login-view" class="login">
+    <article class="login__box">
+      <header class="login__brand">
+        <h1 class="login__title">Bienvenido</h1>
+        <p class="login__subtitle">Accede o crea una cuenta para continuar</p>
+      </header>
+
+      <article class="login__card">
+        <nav id="login-tabs" class="login__tabs" aria-label="Acceso">
+          <button type="button" class="login__tab login__tab--active" data-target="login-form">Entrar</button>
+          <button type="button" class="login__tab" data-target="signup-form">Crear cuenta</button>
+        </nav>
+
+        <!-- Formulario: entrar -->
+        <form id="login-form" class="form form--active">
+          <label class="field__label" for="login-email">Correo electrónico</label>
+          <input class="field__input" id="login-email" type="email" placeholder="tu@correo.com" autocomplete="username" required />
+
+          <label class="field__label" for="login-password">Contraseña</label>
+          <input class="field__input" id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" required />
+
+          <button type="submit" class="btn btn--primary btn--block">Entrar</button>
+          <a href="#" id="forgot-link" class="form__link">¿Olvidaste tu contraseña?</a>
+          <p id="login-message" class="message"></p>
+        </form>
+
+        <!-- Formulario: recuperar contraseña -->
+        <form id="forgot-form" class="form">
+          <label class="field__label" for="forgot-email">Correo electrónico</label>
+          <input class="field__input" id="forgot-email" type="email" placeholder="tu@correo.com" autocomplete="username" required />
+
+          <button type="submit" class="btn btn--primary btn--block">Enviar enlace de recuperación</button>
+          <a href="#" id="back-to-login-link" class="form__link">Volver a entrar</a>
+          <p id="forgot-message" class="message"></p>
+        </form>
+
+        <!-- Formulario: crear cuenta -->
+        <form id="signup-form" class="form">
+          <label class="field__label" for="signup-email">Correo electrónico</label>
+          <input class="field__input" id="signup-email" type="email" placeholder="tu@correo.com" autocomplete="username" required />
+
+          <label class="field__label" for="signup-password">Contraseña</label>
+          <input class="field__input" id="signup-password" type="password" placeholder="Mínimo 6 caracteres" minlength="6" autocomplete="new-password" required />
+
+          <button type="submit" class="btn btn--primary btn--block">Crear cuenta</button>
+          <p id="signup-message" class="message"></p>
+        </form>
+      </article>
+    </article>
+  </section>
+
+  <!-- ═══════════════ APLICACIÓN PRINCIPAL ═══════════════ -->
+  <div id="app-view" class="app" hidden>
+
+    <!-- Barra superior -->
+    <header class="topbar">
+      <button type="button" class="topbar__logo" data-view="info" aria-label="Información de la página" title="Información de la página">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 14H4z"/></svg>
+      </button>
+
+      <p class="topbar__greeting">Hola, <span id="greeting-name" class="topbar__name"></span></p>
+
+      <section class="topbar__user">
+        <p class="topbar__hello">Hola</p>
+        <button type="button" class="topbar__basket" data-view="cesta" aria-label="Cesta de productos" title="Cesta de productos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>
+        </button>
+      </section>
+    </header>
+
+    <!-- Barra lateral -->
+    <aside class="sidebar">
+      <nav class="sidebar__nav" aria-label="Navegación principal">
+        <button type="button" class="sidebar__btn sidebar__btn--active" data-view="dashboard" data-label="Dashboard" aria-label="Dashboard" title="Dashboard">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>
+        </button>
+        <button type="button" class="sidebar__btn" data-view="habitos" data-label="Track de hábitos" aria-label="Track de hábitos" title="Track de hábitos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>
+        </button>
+        <button type="button" class="sidebar__btn" data-view="finanzas" data-label="Finanzas" aria-label="Finanzas" title="Finanzas">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-1.9-.4-2.5-1.2M12 6.5V8m0 8v1.5"/></svg>
+        </button>
+        <button type="button" class="sidebar__btn" data-view="gym" data-label="Gym tracker" aria-label="Gym tracker" title="Gym tracker">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
+        </button>
+        <button type="button" class="sidebar__btn" data-view="calendario" data-label="Calendario" aria-label="Calendario" title="Calendario">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Área principal -->
+    <main class="content">
+
+      <!-- Dashboard -->
+      <section id="view-dashboard" class="view view--active">
+        <h2 class="view__title">Dashboard</h2>
+        <p class="view__desc">Resumen rápido de tu día.</p>
+
+        <article class="card">
+          <h3 class="card__title">Hábitos de hoy</h3>
+          <section class="stats">
+            <p class="stat"><span class="stat__value" id="dash-habitos">–</span><span class="stat__label">Hábitos cumplidos</span></p>
+            <p class="stat"><span class="stat__value" id="dash-objetivos">–</span><span class="stat__label">Objetivos cumplidos</span></p>
+            <p class="stat"><span class="stat__value" id="dash-calificacion">–</span><span class="stat__label">Calificación del día</span></p>
+          </section>
+          <button type="button" class="btn btn--ghost" data-view="habitos">Ir al track de hábitos</button>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Finanzas</h3>
+          <section class="stats">
+            <p class="stat"><span class="stat__value" id="dash-ahorros">–</span><span class="stat__label">Ahorros</span></p>
+            <p class="stat"><span class="stat__value" id="dash-gastos">–</span><span class="stat__label">Gastos</span></p>
+            <p class="stat"><span class="stat__value" id="dash-ingresos">–</span><span class="stat__label">Ingresos</span></p>
+            <p class="stat"><span class="stat__value" id="dash-prestamos">–</span><span class="stat__label">Préstamos</span></p>
+          </section>
+          <button type="button" class="btn btn--ghost" data-view="finanzas">Ir a finanzas</button>
+        </article>
+      </section>
+
+      <!-- Hábitos -->
+      <section id="view-habitos" class="view">
+        <h2 class="view__title">Track de hábitos</h2>
+        <p class="view__desc">Estadísticas de cumplimiento y tu track de hoy.</p>
+
+        <article class="card">
+          <section class="stats">
+            <p class="stat"><span class="stat__value" id="stat-habitos">–</span><span class="stat__label">Hábitos cumplidos hoy</span></p>
+            <p class="stat"><span class="stat__value" id="stat-objetivos">–</span><span class="stat__label">Objetivos cumplidos hoy</span></p>
+            <p class="stat"><span class="stat__value" id="stat-calificacion">–</span><span class="stat__label">Calificación del día</span></p>
+          </section>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Calificación diaria (últimos 14 días)</h3>
+          <canvas id="chart-diario" height="90"></canvas>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Cumplimiento por hábito (últimos 30 días)</h3>
+          <canvas id="chart-habitos" height="100"></canvas>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Track del día — <span id="fecha-hoy"></span></h3>
+          <section id="habit-checklist" class="checklist"></section>
+
+          <h4 class="card__subtitle">Objetivos de hoy</h4>
+          <section id="objetivos-list" class="objectives"></section>
+          <button type="button" id="add-objetivo-btn" class="btn btn--ghost">+ Añadir objetivo</button>
+
+          <section class="card__actions">
+            <button type="button" id="save-track-btn" class="btn btn--primary">Guardar track del día</button>
+          </section>
+          <p id="track-message" class="message"></p>
+        </article>
+      </section>
+
+      <!-- Finanzas -->
+      <section id="view-finanzas" class="view">
+        <h2 class="view__title">Finanzas</h2>
+        <p class="view__desc">Resumen de tus movimientos y registro rápido de nuevos.</p>
+
+        <article class="card">
+          <section class="stats">
+            <p class="stat"><span class="stat__value" id="stat-ahorros">–</span><span class="stat__label">Ahorros</span></p>
+            <p class="stat"><span class="stat__value" id="stat-gastos">–</span><span class="stat__label">Gastos</span></p>
+            <p class="stat"><span class="stat__value" id="stat-ingresos">–</span><span class="stat__label">Ingresos</span></p>
+            <p class="stat"><span class="stat__value" id="stat-prestamos">–</span><span class="stat__label">Préstamos</span></p>
+          </section>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Total por categoría</h3>
+          <canvas id="chart-clase" height="90"></canvas>
+        </article>
+
+        <article class="card">
+          <header class="card__header">
+            <h3 class="card__title card__title--flush">Movimientos recientes</h3>
+            <button type="button" id="open-modal-btn" class="btn btn--primary">+ Agregar movimiento</button>
+          </header>
+          <section id="movimientos-list" class="movements"></section>
+        </article>
+      </section>
+
+      <!-- Gym -->
+      <section id="view-gym" class="view">
+        <h2 class="view__title">Gym tracker</h2>
+        <article class="card">
+          <p class="empty-note">Próximamente: aquí irá el registro de tus entrenamientos.</p>
+        </article>
+      </section>
+
+      <!-- Calendario -->
+      <section id="view-calendario" class="view">
+        <h2 class="view__title">Calendario</h2>
+        <p class="view__desc">Los días con hábitos registrados aparecen en dorado; los que tienen movimientos de dinero llevan un punto.</p>
+
+        <article class="card">
+          <header class="card__header">
+            <button type="button" id="cal-prev" class="btn btn--ghost" aria-label="Mes anterior">←</button>
+            <h3 id="cal-title" class="card__title card__title--flush"></h3>
+            <button type="button" id="cal-next" class="btn btn--ghost" aria-label="Mes siguiente">→</button>
+          </header>
+          <section id="cal-grid" class="calendar"></section>
+        </article>
+      </section>
+
+      <!-- Información de la página + perfil -->
+      <section id="view-info" class="view">
+        <h2 class="view__title">Información de la página</h2>
+        <article class="card">
+          <p class="view__desc">Aplicación de estilo de vida: hábitos, finanzas, gimnasio y calendario en un solo lugar. Tus datos son privados y solo tú puedes verlos.</p>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Tu perfil</h3>
+          <label class="field__label" for="full-name">Nombre completo</label>
+          <input class="field__input field__input--narrow" id="full-name" type="text" placeholder="Tu nombre" />
+          <section class="card__actions">
+            <button type="button" id="save-btn" class="btn btn--primary">Guardar nombre</button>
+            <button type="button" id="logout-btn" class="btn btn--ghost">Cerrar sesión</button>
+          </section>
+          <p id="save-message" class="message"></p>
+        </article>
+      </section>
+
+      <!-- Cesta de productos -->
+      <section id="view-cesta" class="view">
+        <h2 class="view__title">Cesta de productos</h2>
+        <article class="card">
+          <p class="empty-note">Tu cesta está vacía por ahora.</p>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Ventana (modal) del formulario de contabilidad -->
+    <aside id="modal-overlay" class="modal">
+      <article class="modal__box">
+        <h3 class="modal__title">Formulario Contabilidad</h3>
+        <form id="modal-form">
+          <label class="field__label" for="modal-clase">Clase</label>
+          <select class="field__input" id="modal-clase" required>
+            <option value="" disabled selected>Selecciona una clase</option>
+            <option value="Ahorros">Ahorros</option>
+            <option value="Gastos">Gastos</option>
+            <option value="Ingresos">Ingresos</option>
+            <option value="Prestamos">Prestamos</option>
+          </select>
+
+          <label class="field__label" for="modal-subclase">Subclase</label>
+          <select class="field__input" id="modal-subclase" required>
+            <option value="" disabled selected>Selecciona una clase primero</option>
+          </select>
+
+          <label class="field__label" for="modal-cantidad">Cantidad</label>
+          <input class="field__input" id="modal-cantidad" type="number" step="0.01" placeholder="0.00" required />
+
+          <label class="field__label" for="modal-comentario">Comentario</label>
+          <input class="field__input" id="modal-comentario" type="text" placeholder="Opcional" />
+
+          <label class="field__label" for="modal-imagen">Imagen (opcional)</label>
+          <input class="field__input" id="modal-imagen" type="file" accept="image/*" />
+
+          <section class="card__actions">
+            <button type="submit" class="btn btn--primary">Guardar</button>
+            <button type="button" id="close-modal-btn" class="btn btn--ghost">Cancelar</button>
+          </section>
+          <p id="modal-message" class="message"></p>
+        </form>
+      </article>
+    </aside>
+
   </div>
 
-  <div class="card">
-
-    <div id="auth-tabs" class="tabs">
-      <button class="tab active" data-target="login-form">Entrar</button>
-      <button class="tab" data-target="signup-form">Crear cuenta</button>
-    </div>
-
-    <form id="login-form" class="active">
-      <label for="login-email">Correo electrónico</label>
-      <input id="login-email" type="email" placeholder="tu@correo.com" autocomplete="username" required />
-
-      <label for="login-password">Contraseña</label>
-      <input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" required />
-
-      <button type="submit" class="submit">Entrar</button>
-      <p style="text-align: right; margin: 10px 0 0 0;">
-        <a href="#" id="forgot-link" style="color: var(--text-muted); font-size: 0.85rem; text-decoration: none;">¿Olvidaste tu contraseña?</a>
-      </p>
-      <div id="login-message" class="message"></div>
-    </form>
-
-    <form id="forgot-form">
-      <label for="forgot-email">Correo electrónico</label>
-      <input id="forgot-email" type="email" placeholder="tu@correo.com" autocomplete="username" required />
-      <button type="submit" class="submit">Enviar enlace de recuperación</button>
-      <p style="text-align: center; margin: 12px 0 0 0;">
-        <a href="#" id="back-to-login-link" style="color: var(--text-muted); font-size: 0.85rem; text-decoration: none;">Volver a entrar</a>
-      </p>
-      <div id="forgot-message" class="message"></div>
-    </form>
-
-    <form id="signup-form">
-      <label for="signup-email">Correo electrónico</label>
-      <input id="signup-email" type="email" placeholder="tu@correo.com" autocomplete="username" required />
-
-      <label for="signup-password">Contraseña</label>
-      <input id="signup-password" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" minlength="6" required />
-
-      <button type="submit" class="submit">Crear cuenta</button>
-      <div id="signup-message" class="message"></div>
-    </form>
-
-    <div id="session-view" class="session-view">
-      <p>Sesión iniciada como<br><strong id="session-email"></strong></p>
-      <button id="logout-btn" class="logout">Cerrar sesión</button>
-    </div>
-
-  </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-  // ── 1. CONFIGURA TU PROYECTO DE SUPABASE AQUÍ ──────────────────────
-  const SUPABASE_URL = "https://rbtpoimqjkvqjavyhraq.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_fMl9t_40foHczMLT2yS2QA_mpKbIPkG";
-  // ────────────────────────────────────────────────────────────────────
-
-  const { createClient } = supabase;
-  const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-  const tabs = document.querySelectorAll('.tab');
-  const forms = document.querySelectorAll('form');
-  const loginForm = document.getElementById('login-form');
-  const signupForm = document.getElementById('signup-form');
-  const forgotForm = document.getElementById('forgot-form');
-  const forgotLink = document.getElementById('forgot-link');
-  const backToLoginLink = document.getElementById('back-to-login-link');
-  const forgotMsg = document.getElementById('forgot-message');
-  const loginMsg = document.getElementById('login-message');
-  const signupMsg = document.getElementById('signup-message');
-  const sessionView = document.getElementById('session-view');
-  const authTabs = document.getElementById('auth-tabs');
-  const sessionEmail = document.getElementById('session-email');
-  const logoutBtn = document.getElementById('logout-btn');
-
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      tabs.forEach(t => t.classList.remove('active'));
-      forms.forEach(f => f.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById(tab.dataset.target).classList.add('active');
-    });
-  });
-
-  function showMessage(el, text, type) {
-    el.textContent = text;
-    el.className = 'message ' + type;
-  }
-
-  function showSession(user) {
-    authTabs.style.display = 'none';
-    loginForm.classList.remove('active');
-    signupForm.classList.remove('active');
-    sessionView.classList.add('active');
-    sessionEmail.textContent = user.email;
-  }
-
-  function showAuthForms() {
-    authTabs.style.display = 'flex';
-    sessionView.classList.remove('active');
-    loginForm.classList.add('active');
-  }
-
-  loginForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('login-email').value;
-    const password = document.getElementById('login-password').value;
-    const submitBtn = loginForm.querySelector('button.submit');
-    submitBtn.disabled = true;
-
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
-
-    submitBtn.disabled = false;
-    if (error) {
-      showMessage(loginMsg, error.message, 'error');
-    } else {
-      window.location.href = 'protected.html';
-    }
-  });
-
-  signupForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('signup-email').value;
-    const password = document.getElementById('signup-password').value;
-    const submitBtn = signupForm.querySelector('button.submit');
-    submitBtn.disabled = true;
-
-    const { data, error } = await client.auth.signUp({ email, password });
-
-    submitBtn.disabled = false;
-    if (error) {
-      showMessage(signupMsg, error.message, 'error');
-    } else {
-      showMessage(signupMsg, 'Cuenta creada. Revisa tu correo para confirmar (si tu proyecto lo requiere).', 'success');
-    }
-  });
-
-  logoutBtn.addEventListener('click', async () => {
-    await client.auth.signOut();
-    showAuthForms();
-  });
-
-  forgotLink.addEventListener('click', (e) => {
-    e.preventDefault();
-    authTabs.style.display = 'none';
-    loginForm.classList.remove('active');
-    forgotForm.classList.add('active');
-  });
-
-  backToLoginLink.addEventListener('click', (e) => {
-    e.preventDefault();
-    forgotForm.classList.remove('active');
-    authTabs.style.display = 'flex';
-    loginForm.classList.add('active');
-  });
-
-  forgotForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('forgot-email').value;
-    const submitBtn = forgotForm.querySelector('button.submit');
-    submitBtn.disabled = true;
-
-    const { error } = await client.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + window.location.pathname.replace('index.html', '') + 'reset-password.html'
-    });
-
-    submitBtn.disabled = false;
-    if (error) {
-      showMessage(forgotMsg, error.message, 'error');
-    } else {
-      showMessage(forgotMsg, 'Si ese correo existe, te enviamos un enlace para restablecer tu contraseña. Revisa tu bandeja de entrada.', 'success');
-    }
-  });
-
-  // Si ya hay una sesión activa al cargar la página, saltar directo a la zona protegida
-  client.auth.getSession().then(({ data }) => {
-    if (data.session) {
-      window.location.href = 'protected.html';
-    }
-  });
-</script>
-
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
