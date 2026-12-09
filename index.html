@@ -7,6 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    /* Aplica el tema guardado antes de pintar (evita parpadeos) */
+    try { if (localStorage.getItem('theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+  </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -64,7 +68,7 @@
   </section>
 
   <!-- ═══════════════ APLICACIÓN PRINCIPAL ═══════════════ -->
-  <div id="app-view" class="app" hidden>
+  <div id="app-view" class="app" data-section="dashboard" hidden>
 
     <!-- Barra superior -->
     <header class="topbar">
@@ -72,10 +76,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 14H4z"/></svg>
       </button>
 
-      <p class="topbar__greeting">Hola, <span id="greeting-name" class="topbar__name"></span></p>
+      <section class="topbar__main">
+        <p class="topbar__greeting">Lifestyle</p>
+        <p class="topbar__location" aria-live="polite"><span class="topbar__dot"></span><span id="location-label">Dashboard</span></p>
+      </section>
 
       <section class="topbar__user">
-        <p class="topbar__hello">Hola</p>
+        <p class="topbar__hello">Welcome, <span id="greeting-name" class="topbar__name"></span></p>
         <button type="button" class="topbar__basket" data-view="cesta" aria-label="Cesta de productos" title="Cesta de productos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>
         </button>
@@ -107,7 +114,7 @@
     <main class="content">
 
       <!-- Dashboard -->
-      <section id="view-dashboard" class="view view--active">
+      <section id="view-dashboard" class="view view--active" data-section="dashboard">
         <h2 class="view__title">Dashboard</h2>
         <p class="view__desc">Resumen rápido de tu día.</p>
 
@@ -134,7 +141,7 @@
       </section>
 
       <!-- Hábitos -->
-      <section id="view-habitos" class="view">
+      <section id="view-habitos" class="view" data-section="habitos">
         <h2 class="view__title">Track de hábitos</h2>
         <p class="view__desc">Estadísticas de cumplimiento y tu track de hoy.</p>
 
@@ -172,7 +179,7 @@
       </section>
 
       <!-- Finanzas -->
-      <section id="view-finanzas" class="view">
+      <section id="view-finanzas" class="view" data-section="finanzas">
         <h2 class="view__title">Finanzas</h2>
         <p class="view__desc">Resumen de tus movimientos y registro rápido de nuevos.</p>
 
@@ -200,7 +207,7 @@
       </section>
 
       <!-- Gym -->
-      <section id="view-gym" class="view">
+      <section id="view-gym" class="view" data-section="gym">
         <h2 class="view__title">Gym tracker</h2>
         <article class="card">
           <p class="empty-note">Próximamente: aquí irá el registro de tus entrenamientos.</p>
@@ -208,9 +215,9 @@
       </section>
 
       <!-- Calendario -->
-      <section id="view-calendario" class="view">
+      <section id="view-calendario" class="view" data-section="calendario">
         <h2 class="view__title">Calendario</h2>
-        <p class="view__desc">Los días con hábitos registrados aparecen en dorado; los que tienen movimientos de dinero llevan un punto.</p>
+        <p class="view__desc">Los días con hábitos registrados aparecen resaltados en lavanda; los que tienen movimientos de dinero llevan un punto.</p>
 
         <article class="card">
           <header class="card__header">
@@ -223,10 +230,19 @@
       </section>
 
       <!-- Información de la página + perfil -->
-      <section id="view-info" class="view">
+      <section id="view-info" class="view" data-section="info">
         <h2 class="view__title">Información de la página</h2>
         <article class="card">
           <p class="view__desc">Aplicación de estilo de vida: hábitos, finanzas, gimnasio y calendario en un solo lugar. Tus datos son privados y solo tú puedes verlos.</p>
+        </article>
+
+        <article class="card">
+          <h3 class="card__title">Apariencia</h3>
+          <p class="card__text">Elige el tema de la página. Cada sección conserva su color representativo.</p>
+          <section class="theme-switch" role="group" aria-label="Tema de la página">
+            <button type="button" class="theme-switch__btn theme-switch__btn--active" data-theme-value="light">Claro</button>
+            <button type="button" class="theme-switch__btn" data-theme-value="dark">Oscuro</button>
+          </section>
         </article>
 
         <article class="card">
@@ -242,7 +258,7 @@
       </section>
 
       <!-- Cesta de productos -->
-      <section id="view-cesta" class="view">
+      <section id="view-cesta" class="view" data-section="cesta">
         <h2 class="view__title">Cesta de productos</h2>
         <article class="card">
           <p class="empty-note">Tu cesta está vacía por ahora.</p>
@@ -253,7 +269,7 @@
 
     <!-- Ventana (modal) del formulario de contabilidad -->
     <aside id="modal-overlay" class="modal">
-      <article class="modal__box">
+      <article class="modal__box" data-section="finanzas">
         <h3 class="modal__title">Formulario Contabilidad</h3>
         <form id="modal-form">
           <label class="field__label" for="modal-clase">Clase</label>

@@ -21,7 +21,16 @@ const SUBCLASES = {
   Prestamos: ['Joza', 'Esteban']
 };
 
-Chart.defaults.color = '#93A0B8';
+
+const SECTION_LABELS = {
+  dashboard: 'Dashboard',
+  habitos: 'Track de hábitos',
+  finanzas: 'Finanzas',
+  gym: 'Gym tracker',
+  calendario: 'Calendario',
+  info: 'Información de la página',
+  cesta: 'Cesta de productos'
+};
 
 // ═══════════════ 2. UTILIDADES ═══════════════
 const $ = (id) => document.getElementById(id);
@@ -33,6 +42,12 @@ function todayStr() { return dateToStr(new Date()); }
 
 function formatMoney(n) {
   return n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
+}
+
+// Lee un color de la paleta de una sección (definida en styles.css)
+function sectionColor(viewName, varName) {
+  const value = getComputedStyle($('view-' + viewName)).getPropertyValue(varName).trim();
+  return value || '#888888';
 }
 
 function showMessage(el, text, type) {
@@ -52,6 +67,37 @@ function makeEl(tag, className, text) {
   if (text !== undefined) el.textContent = text;
   return el;
 }
+
+// ═══════════════ 2b. TEMA CLARO / OSCURO ═══════════════
+// Lee una variable CSS del tema actual (se usa para los colores de las gráficas)
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function applyTheme(theme, redraw) {
+  document.documentElement.setAttribute('data-theme', theme);
+  try { localStorage.setItem('theme', theme); } catch (e) { /* sin almacenamiento: no pasa nada */ }
+
+  document.querySelectorAll('.theme-switch__btn').forEach(b => {
+    b.classList.toggle('theme-switch__btn--active', b.dataset.themeValue === theme);
+  });
+
+  Chart.defaults.color = cssVar('--chart-text');
+
+  // Las gráficas ya dibujadas guardan sus colores: hay que redibujarlas
+  if (redraw && currentUserId) {
+    loadStats();
+    loadFinanzas();
+  }
+}
+
+document.querySelectorAll('.theme-switch__btn').forEach(btn => {
+  btn.addEventListener('click', () => applyTheme(btn.dataset.themeValue, true));
+});
+
+let savedTheme = 'light';
+try { savedTheme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}
+applyTheme(savedTheme, false);
 
 // ═══════════════ 3. AUTENTICACIÓN (LOGIN / REGISTRO / RECUPERAR) ═══════════════
 const loginView = $('login-view');
@@ -160,6 +206,12 @@ function enterApp(user) {
 function setView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('view--active', v.id === 'view-' + name));
   document.querySelectorAll('.sidebar__btn').forEach(b => b.classList.toggle('sidebar__btn--active', b.dataset.view === name));
+  document.querySelector('.topbar__logo').classList.toggle('topbar__logo--active', name === 'info');
+  document.querySelector('.topbar__basket').classList.toggle('topbar__basket--active', name === 'cesta');
+
+  // Indicador de ubicación: la paleta del contenedor sigue a la sección activa
+  appView.dataset.section = name;
+  $('location-label').textContent = SECTION_LABELS[name] || '';
 
   // Los gráficos dibujados mientras estaban ocultos necesitan recalcular su tamaño
   [chartDiario, chartHabitos, chartClase].forEach(c => { if (c) c.resize(); });
@@ -383,10 +435,16 @@ async function loadStats() {
     return (h + o) / 2;
   });
 
+  const chartText = cssVar('--chart-text');
+  const chartGrid = cssVar('--chart-grid');
+
   const axisStyle = {
-    y: { min: 0, max: 100, ticks: { color: '#93A0B8' }, grid: { color: '#2C4066' } },
-    x: { ticks: { color: '#93A0B8' }, grid: { display: false } }
+    y: { min: 0, max: 100, ticks: { color: chartText }, grid: { color: chartGrid } },
+    x: { ticks: { color: chartText }, grid: { display: false } }
   };
+
+  const habitColor = sectionColor('habitos', '--section');
+  const habitColor2 = sectionColor('habitos', '--section-2');
 
   if (chartDiario) chartDiario.destroy();
   chartDiario = new Chart($('chart-diario'), {
@@ -396,14 +454,15 @@ async function loadStats() {
       datasets: [{
         label: 'Calificación del día (%)',
         data: dailyScores,
-        borderColor: '#D9A94F',
-        backgroundColor: 'rgba(217,169,79,0.15)',
+        borderColor: habitColor,
+        backgroundColor: habitColor + '26',   // mismo color con transparencia
+        pointBackgroundColor: habitColor,
         spanGaps: true,
         tension: 0.3,
         fill: true
       }]
     },
-    options: { scales: axisStyle, plugins: { legend: { labels: { color: '#F3F0E8' } } } }
+    options: { scales: axisStyle, plugins: { legend: { labels: { color: cssVar('--chart-legend') } } } }
   });
 
   // Cumplimiento por hábito
@@ -415,8 +474,21 @@ async function loadStats() {
 
   if (chartHabitos) chartHabitos.destroy();
   chartHabitos = new Chart($('chart-habitos'), {
-    type: 'bar',
-    data: { labels: HABITS, datasets: [{ label: '% cumplido', data: habitPct, backgroundColor: '#D9A94F' }] },
+    type: 'line',
+    data: {
+      labels: HABITS,
+      datasets: [{
+        label: '% cumplido',
+        data: habitPct,
+        borderColor: habitColor,
+        backgroundColor: habitColor + '26',
+        pointBackgroundColor: habitColor2,
+        pointBorderColor: habitColor,
+        pointRadius: 5,
+        tension: 0.25,
+        fill: true
+      }]
+    },
     options: { scales: axisStyle, plugins: { legend: { display: false } } }
   });
 }
@@ -511,20 +583,29 @@ async function loadFinanzas() {
   setText(['stat-prestamos', 'dash-prestamos'], formatMoney(totales.Prestamos));
 
   if (chartClase) chartClase.destroy();
+  const finColor = sectionColor('finanzas', '--section');
+  const finColor2 = sectionColor('finanzas', '--section-2');
+
   chartClase = new Chart($('chart-clase'), {
-    type: 'bar',
+    type: 'line',
     data: {
       labels: ['Ahorros', 'Gastos', 'Ingresos', 'Prestamos'],
       datasets: [{
         label: 'Total',
         data: [totales.Ahorros, totales.Gastos, totales.Ingresos, totales.Prestamos],
-        backgroundColor: '#D9A94F'
+        borderColor: finColor,
+        backgroundColor: finColor + '26',
+        pointBackgroundColor: finColor2,
+        pointBorderColor: finColor,
+        pointRadius: 5,
+        tension: 0.25,
+        fill: true
       }]
     },
     options: {
       scales: {
-        y: { ticks: { color: '#93A0B8' }, grid: { color: '#2C4066' } },
-        x: { ticks: { color: '#93A0B8' }, grid: { display: false } }
+        y: { ticks: { color: cssVar('--chart-text') }, grid: { color: cssVar('--chart-grid') } },
+        x: { ticks: { color: cssVar('--chart-text') }, grid: { display: false } }
       },
       plugins: { legend: { display: false } }
     }
