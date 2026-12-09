@@ -81,6 +81,17 @@
         <p class="topbar__location" aria-live="polite"><span class="topbar__dot"></span><span id="location-label">Dashboard</span></p>
       </section>
 
+      <section class="topbar__period" aria-label="Periodo a consultar">
+        <label class="period__field">
+          <span class="period__label">Mes</span>
+          <select id="period-month" class="period__select"></select>
+        </label>
+        <label class="period__field">
+          <span class="period__label">Año</span>
+          <select id="period-year" class="period__select"></select>
+        </label>
+      </section>
+
       <section class="topbar__user">
         <p class="topbar__hello">Welcome, <span id="greeting-name" class="topbar__name"></span></p>
         <button type="button" class="topbar__basket" data-view="cesta" aria-label="Cesta de productos" title="Cesta de productos">
@@ -141,41 +152,67 @@
       </section>
 
       <!-- Hábitos -->
-      <section id="view-habitos" class="view" data-section="habitos">
+      <section id="view-habitos" class="view view--wide" data-section="habitos">
         <h2 class="view__title">Track de hábitos</h2>
-        <p class="view__desc">Estadísticas de cumplimiento y tu track de hoy.</p>
+        <p id="habit-period-label" class="view__desc"></p>
 
-        <article class="card">
-          <section class="stats">
-            <p class="stat"><span class="stat__value" id="stat-habitos">–</span><span class="stat__label">Hábitos cumplidos hoy</span></p>
-            <p class="stat"><span class="stat__value" id="stat-objetivos">–</span><span class="stat__label">Objetivos cumplidos hoy</span></p>
-            <p class="stat"><span class="stat__value" id="stat-calificacion">–</span><span class="stat__label">Calificación del día</span></p>
-          </section>
-        </article>
+        <section class="habits-board">
 
-        <article class="card">
-          <h3 class="card__title">Calificación diaria (últimos 14 días)</h3>
-          <canvas id="chart-diario" height="90"></canvas>
-        </article>
+          <!-- Rectángulo 1: hábitos del día a día -->
+          <article class="card card--fill">
+            <h3 class="card__title card__title--caps">Hábitos del día a día</h3>
+            <section id="habit-list" class="check-list"></section>
 
-        <article class="card">
-          <h3 class="card__title">Cumplimiento por hábito (últimos 30 días)</h3>
-          <canvas id="chart-habitos" height="100"></canvas>
-        </article>
+            <form id="habit-form" class="add-row">
+              <input id="habit-input" class="field__input field__input--grow" type="text" placeholder="+ Agregar hábito..." maxlength="60" aria-label="Nuevo hábito" />
+              <button type="submit" class="btn btn--ghost">Añadir</button>
+            </form>
 
-        <article class="card">
-          <h3 class="card__title">Track del día — <span id="fecha-hoy"></span></h3>
-          <section id="habit-checklist" class="checklist"></section>
+            <section class="progress">
+              <p class="progress__head"><span id="habit-progress-label">Progreso de hoy:</span><span id="habit-progress-text" class="progress__value">0% de realización</span></p>
+              <section class="progress__track"><span id="habit-progress-bar" class="progress__fill"></span></section>
+            </section>
+            <p id="habit-message" class="message"></p>
+          </article>
 
-          <h4 class="card__subtitle">Objetivos de hoy</h4>
-          <section id="objetivos-list" class="objectives"></section>
-          <button type="button" id="add-objetivo-btn" class="btn btn--ghost">+ Añadir objetivo</button>
+          <!-- Rectángulo 2: objetivos diarios -->
+          <article class="card card--fill">
+            <h3 class="card__title card__title--caps">Objetivos diarios</h3>
+            <section id="objective-list" class="check-list"></section>
 
-          <section class="card__actions">
-            <button type="button" id="save-track-btn" class="btn btn--primary">Guardar track del día</button>
-          </section>
-          <p id="track-message" class="message"></p>
-        </article>
+            <form id="objective-form" class="add-row">
+              <input id="objective-input" class="field__input field__input--grow" type="text" placeholder="+ Añadir objetivo diario..." maxlength="120" aria-label="Nuevo objetivo diario" />
+              <button type="submit" class="btn btn--ghost">Añadir</button>
+            </form>
+
+            <section class="progress">
+              <p class="progress__head"><span id="objective-progress-label">Progreso de hoy:</span><span id="objective-progress-text" class="progress__value">0% de realización</span></p>
+              <section class="progress__track"><span id="objective-progress-bar" class="progress__fill"></span></section>
+            </section>
+            <p id="objective-message" class="message"></p>
+          </article>
+
+          <!-- Rectángulo 3: estadísticas generales (cuadrícula 2x2) -->
+          <article class="card card--fill">
+            <section class="metrics">
+              <p class="metric"><span class="metric__label">Calificación Total</span><span id="metric-total" class="metric__value">-</span></p>
+              <p class="metric"><span class="metric__label">Días Completados</span><span id="metric-days" class="metric__value">-</span></p>
+              <p class="metric"><span class="metric__label">Mejor Hábito</span><span id="metric-best" class="metric__value metric__value--text">-</span></p>
+              <p class="metric"><span class="metric__label">Peor Hábito</span><span id="metric-worst" class="metric__value metric__value--text">-</span></p>
+            </section>
+          </article>
+
+          <!-- Rectángulo 4: gráfico de evolución mensual -->
+          <article class="card habits-board__full">
+            <section class="chart-box"><canvas id="chart-mensual"></canvas></section>
+          </article>
+
+          <!-- Rectángulo 5: matriz de cumplimiento mensual -->
+          <article class="card habits-board__full">
+            <section id="matrix-wrap" class="matrix-wrap"></section>
+          </article>
+
+        </section>
       </section>
 
       <!-- Finanzas -->

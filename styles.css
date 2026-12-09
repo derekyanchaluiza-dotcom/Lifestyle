@@ -277,7 +277,8 @@ svg {
 .topbar {
   grid-area: header;
   display: grid;
-  grid-template-columns: var(--sidebar-w) 1fr auto;
+  grid-template-columns: var(--sidebar-w) 1fr auto auto;
+  grid-template-areas: "logo main period user";
   align-items: center;
   background: var(--surface);
   border-bottom: 2px solid var(--section);   /* línea con el color de la sección actual */
@@ -309,15 +310,33 @@ svg {
 .sidebar__btn--active:hover { background: var(--btn-active-bg); color: var(--btn-active-fg); }
 
 .topbar__logo {
+  grid-area: logo;
   justify-self: center;
   width: 52px;
   height: 52px;
   border-radius: 50%;
 }
 
-.topbar__main { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.topbar__main { grid-area: main; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .topbar__greeting { margin: 0; font-family: var(--font-title); font-size: 1.15rem; }
-.topbar__name { color: var(--text-muted); }
+.topbar__name { color: var(--text); font-weight: 500; }
+
+/* Selectores de periodo (Mes / Año), visibles en todas las pestañas */
+.topbar__period { grid-area: period; display: flex; gap: var(--space-2); padding-right: var(--space-3); }
+.period__field { display: flex; flex-direction: column; gap: 2px; }
+.period__label { font-size: 0.65rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.period__select {
+  background: var(--surface-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  outline: none;
+}
+.period__select:focus { border-color: var(--section); }
 
 /* Indicador sutil de ubicación */
 .topbar__location {
@@ -337,6 +356,7 @@ svg {
 .topbar__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--section); }
 
 .topbar__user {
+  grid-area: user;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -459,34 +479,147 @@ svg {
 .theme-switch__btn--active,
 .theme-switch__btn--active:hover { background: var(--btn-active-bg); color: var(--btn-active-fg); }
 
-/* ═══════════════ HÁBITOS ═══════════════ */
+/* ═══════════════ HÁBITOS: CUADRÍCULA DE 5 RECTÁNGULOS ═══════════════ */
+.view--wide { max-width: none; }
+
+.habits-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.habits-board .card { margin-bottom: 0; }
+.habits-board__full { grid-column: 1 / -1; }
+
+.card--fill { display: flex; flex-direction: column; }
+.card__title--caps {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--section-ink);
+}
+
+/* Listas con checkbox (hábitos y objetivos) */
+.check-list { flex: 1; max-height: 320px; overflow-y: auto; }
 .check-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 10px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--border);
 }
 .check-row:last-child { border-bottom: none; }
-.check-row__box { width: 18px; height: 18px; accent-color: var(--section); cursor: pointer; }
-.check-row__label { cursor: pointer; }
-
-.objective-row { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.objective-row__check { width: 18px; height: 18px; accent-color: var(--section); }
-.objective-row__text {
-  flex: 1;
-  background: var(--surface-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 9px 12px;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 0.9rem;
-  outline: none;
+.check-row__box { width: 18px; height: 18px; accent-color: var(--section); cursor: pointer; flex-shrink: 0; }
+.check-row__label { flex: 1; cursor: pointer; word-break: break-word; }
+.check-row__remove {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  opacity: 0.6;
 }
-.objective-row__text:focus { border-color: var(--section); }
-.objective-row__remove { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1rem; }
-.objective-row__remove:hover { color: var(--error); }
+.check-row__remove:hover { color: var(--error); opacity: 1; }
+
+.add-row { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.field__input--grow { flex: 1; min-width: 0; }
+.btn--small { padding: 6px 12px; font-size: 0.8rem; margin-top: var(--space-2); }
+
+/* Barra de progreso */
+.progress { margin-top: var(--space-3); }
+.progress__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.progress__value { color: var(--section-ink); font-weight: 600; }
+.progress__track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  overflow: hidden;
+}
+.progress__fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--section);
+  transition: width 0.25s ease;
+}
+
+/* Estadísticas generales: cuadrícula interna 2x2 */
+.metrics {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: var(--space-2);
+}
+.metric {
+  margin: 0;
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  border-radius: var(--radius-sm);
+}
+.metric__label { font-size: 0.75rem; color: var(--text-muted); }
+.metric__value { font-family: var(--font-title); font-size: 1.6rem; color: var(--section-ink); line-height: 1.2; }
+.metric__value--text { font-size: 1.05rem; word-break: break-word; }
+
+/* Gráfico mensual */
+.chart-box { position: relative; height: 300px; }
+
+/* Matriz de cumplimiento mensual */
+.matrix-wrap { overflow-x: auto; }
+.matrix { border-collapse: collapse; width: 100%; min-width: max-content; font-size: 0.75rem; }
+.matrix th,
+.matrix td { border: 1px solid var(--border); padding: 4px 6px; text-align: center; min-width: 30px; }
+.matrix__head { background: var(--section-soft); color: var(--section-ink); font-weight: 600; }
+.matrix__head--active { background: var(--section); color: #FFFFFF; }
+.matrix__day {
+  width: 100%;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.matrix__day:disabled { cursor: default; opacity: 0.5; }
+.matrix__name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 150px;
+  text-align: left;
+  font-weight: 500;
+  background: var(--surface);
+}
+th.matrix__name { background: var(--section-soft); color: var(--section-ink); font-weight: 600; }
+.matrix__cell { color: var(--text-muted); }
+.matrix__cell--done { color: var(--success); font-weight: 700; }
+.matrix__cell--missed { color: var(--error); font-weight: 700; }
+.matrix__cell--editable { cursor: pointer; }
+.matrix__cell--editable:hover { background: var(--section-soft); }
+.matrix__cell--active-col { background: var(--section-soft); }
+.matrix__total { font-weight: 600; color: var(--section-ink); }
+.matrix__row--summary td { font-weight: 600; }
+.matrix__row--summary .matrix__name { background: var(--section-soft); color: var(--section-ink); }
+.matrix__separator td {
+  text-align: left;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--section-ink);
+  background: var(--surface);
+}
 
 /* ═══════════════ FINANZAS ═══════════════ */
 .movement {
@@ -559,16 +692,27 @@ svg {
 }
 
 /* ═══════════════ RESPONSIVE (MÓVIL) ═══════════════ */
+@media (max-width: 1000px) {
+  .habits-board { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 700px) {
   .app {
     grid-template-columns: 1fr;
-    grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "header"
       "main"
       "aside";
   }
-  .topbar { grid-template-columns: auto 1fr auto; }
+  .topbar {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      "logo main user"
+      "period period period";
+    padding-top: var(--space-2);
+  }
+  .topbar__period { padding: var(--space-2) var(--space-2) var(--space-2); }
   .topbar__logo { margin-left: var(--space-2); }
   .topbar__main { padding-left: var(--space-2); }
   .topbar__greeting { font-size: 1rem; }

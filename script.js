@@ -8,12 +8,11 @@ const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentUserId = null;
 
 // Gráficos (se guardan para poder destruirlos y redibujarlos)
-let chartDiario = null;
-let chartHabitos = null;
+let chartMensual = null;
 let chartClase = null;
+let lastModel = null;   // último cálculo mensual (para redibujar el gráfico al cambiar de tema)
 
 // Datos fijos del proyecto
-const HABITS = ['Rutina Diurna', 'Rutina Vespertina', 'Rutina Nocturna', 'Tomar Agua', 'Estudiar', 'Videos', 'Excel'];
 const SUBCLASES = {
   Ahorros: ['Prestamos', 'Sobrante'],
   Gastos: ['Despensa', 'Gustos', 'Compras', 'Servicios', 'Transporte', 'Restaurantes'],
@@ -86,7 +85,7 @@ function applyTheme(theme, redraw) {
 
   // Las gráficas ya dibujadas guardan sus colores: hay que redibujarlas
   if (redraw && currentUserId) {
-    loadStats();
+    if (lastModel) renderMonthChart(lastModel);
     loadFinanzas();
   }
 }
@@ -197,8 +196,9 @@ function enterApp(user) {
   appView.hidden = false;
   setView('dashboard');
   loadProfile(user.email);
-  loadToday();
-  loadStats();
+  const { year, month } = getPeriod();
+  activeDay = defaultActiveDay(year, month);
+  loadHabitos().then(loadDashboardHabits);
   loadFinanzas();
 }
 
@@ -214,7 +214,7 @@ function setView(name) {
   $('location-label').textContent = SECTION_LABELS[name] || '';
 
   // Los gráficos dibujados mientras estaban ocultos necesitan recalcular su tamaño
-  [chartDiario, chartHabitos, chartClase].forEach(c => { if (c) c.resize(); });
+  [chartMensual, chartClase].forEach(c => { if (c) c.resize(); });
 
   if (name === 'calendario') renderCalendar();
   $('app-view').querySelector('.content').scrollTop = 0;
@@ -258,242 +258,598 @@ $('save-btn').addEventListener('click', async () => {
   }
 });
 
-// ═══════════════ 6. HÁBITOS: TRACK DEL DÍA ═══════════════
-const habitChecklist = $('habit-checklist');
-const objetivosList = $('objetivos-list');
-$('fecha-hoy').textContent = todayStr();
+// ═══════════════ 6. HÁBITOS: PERIODO (MES / AÑO) Y DATOS ═══════════════
+const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const periodMonth = $('period-month');
+const periodYear = $('period-year');
 
-// Pintar las casillas de hábitos
-HABITS.forEach((habito, i) => {
-  const row = makeEl('section', 'check-row');
-  const box = makeEl('input', 'check-row__box');
-  box.type = 'checkbox';
-  box.id = 'habit-' + i;
-  box.dataset.habito = habito;
-  const label = makeEl('label', 'check-row__label', habito);
-  label.htmlFor = box.id;
-  row.append(box, label);
-  habitChecklist.appendChild(row);
+MONTH_NAMES.forEach((name, i) => {
+  const opt = makeEl('option', '', name);
+  opt.value = String(i + 1);
+  periodMonth.appendChild(opt);
 });
-
-function getHabitBox(habito) {
-  return [...habitChecklist.querySelectorAll('input')].find(b => b.dataset.habito === habito);
+for (let y = 2024; y <= 2030; y++) {
+  const opt = makeEl('option', '', String(y));
+  opt.value = String(y);
+  periodYear.appendChild(opt);
+}
+{
+  // Por defecto: mes actual y año actual (2026)
+  const t = new Date();
+  periodMonth.value = String(t.getMonth() + 1);
+  periodYear.value = String(Math.min(2030, Math.max(2024, t.getFullYear())));
 }
 
-// Añadir una fila de objetivo
-function addObjetivoRow(texto = '', hecho = false) {
-  const row = makeEl('section', 'objective-row');
+// Datos del mes mostrado: hábitos definidos, registros (fecha|hábito → hecho) y objetivos
+let habitData = { year: 0, month: 0, habits: [], logs: new Map(), objectives: [] };
+let activeDay = 1;   // día sobre el que actúan los rectángulos 1 y 2 (hoy por defecto)
 
-  const check = makeEl('input', 'objective-row__check');
-  check.type = 'checkbox';
-  check.checked = hecho;
-
-  const text = makeEl('input', 'objective-row__text');
-  text.type = 'text';
-  text.placeholder = 'Escribe un objetivo...';
-  text.value = texto;
-
-  const remove = makeEl('button', 'objective-row__remove', '✕');
-  remove.type = 'button';
-  remove.setAttribute('aria-label', 'Quitar objetivo');
-  remove.addEventListener('click', () => row.remove());
-
-  row.append(check, text, remove);
-  objetivosList.appendChild(row);
+function getPeriod() {
+  return { year: Number(periodYear.value), month: Number(periodMonth.value) };
 }
 
-$('add-objetivo-btn').addEventListener('click', () => addObjetivoRow());
+// Primer día, último día y nº de días (28, 29, 30 o 31) del mes
+function monthRange(year, month) {
+  const days = new Date(year, month, 0).getDate();
+  return {
+    days,
+    first: dateToStr(new Date(year, month - 1, 1)),
+    last: dateToStr(new Date(year, month - 1, days))
+  };
+}
 
-// Cargar lo ya guardado hoy
-async function loadToday() {
-  const fecha = todayStr();
+function defaultActiveDay(year, month) {
+  const t = new Date();
+  return (t.getFullYear() === year && t.getMonth() + 1 === month) ? t.getDate() : 1;
+}
 
-  const { data: logs } = await client
-    .from('habit_logs')
-    .select('habito, hecho')
-    .eq('user_id', currentUserId)
-    .eq('fecha', fecha);
+function activeFecha() {
+  return dateToStr(new Date(habitData.year, habitData.month - 1, activeDay));
+}
+function activeIsFuture() { return activeFecha() > todayStr(); }
 
-  habitChecklist.querySelectorAll('input').forEach(b => { b.checked = false; });
-  (logs || []).forEach(l => {
-    const box = getHabitBox(l.habito);
-    if (box) box.checked = l.hecho;
+function fmtPct(value, digits = 0) {
+  if (value === null || value === undefined) return '-';
+  return value.toLocaleString('es-ES', { maximumFractionDigits: digits }) + '%';
+}
+
+async function fetchMonthData(year, month) {
+  const { first, last } = monthRange(year, month);
+
+  const [defs, logs, objs] = await Promise.all([
+    client.from('habit_definitions').select('id, nombre')
+      .eq('user_id', currentUserId).eq('anio', year).eq('mes', month).order('created_at'),
+    client.from('habit_logs').select('fecha, habito, hecho')
+      .eq('user_id', currentUserId).gte('fecha', first).lte('fecha', last),
+    client.from('habit_objectives').select('id, fecha, objetivo, hecho')
+      .eq('user_id', currentUserId).gte('fecha', first).lte('fecha', last).order('created_at')
+  ]);
+
+  const habits = defs.data || [];
+  const names = new Set(habits.map(h => h.nombre));
+  const logMap = new Map();
+  // Solo cuentan los registros de hábitos que existen en este mes
+  (logs.data || []).forEach(l => { if (names.has(l.habito)) logMap.set(l.fecha + '|' + l.habito, l.hecho); });
+
+  return { year, month, habits, logs: logMap, objectives: objs.data || [], error: defs.error || logs.error || objs.error };
+}
+
+async function loadHabitos() {
+  if (!currentUserId) return;
+  const { year, month } = getPeriod();
+  const data = await fetchMonthData(year, month);
+
+  // Si el usuario cambió de mes mientras cargaba, se descarta este resultado
+  const now = getPeriod();
+  if (now.year !== year || now.month !== month) return;
+
+  habitData = data;
+  if (data.error) showMessage($('habit-message'), 'No se pudieron cargar los datos: ' + data.error.message, 'error');
+  renderHabitos();
+  if (isRealCurrentMonth()) refreshDashboardHabits(habitData);
+}
+
+function isRealCurrentMonth() {
+  const t = new Date();
+  return habitData.year === t.getFullYear() && habitData.month === t.getMonth() + 1;
+}
+
+function onPeriodChange() {
+  const { year, month } = getPeriod();
+  activeDay = defaultActiveDay(year, month);
+  clearMessage($('habit-message'));
+  clearMessage($('objective-message'));
+  loadHabitos();
+}
+periodMonth.addEventListener('change', onPeriodChange);
+periodYear.addEventListener('change', onPeriodChange);
+
+// ═══════════════ 7. HÁBITOS: CÁLCULOS ═══════════════
+function average(values) {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+// Calcula toda la matriz del mes: celdas por día, porcentajes diarios y totales
+function computeMonth(data) {
+  const { days } = monthRange(data.year, data.month);
+  const today = todayStr();
+  const totalHabits = data.habits.length;
+  const rows = [];
+
+  for (let d = 1; d <= days; d++) {
+    const fecha = dateToStr(new Date(data.year, data.month - 1, d));
+    const future = fecha > today;
+    const dayObjectives = data.objectives.filter(o => o.fecha === fecha);
+    const hasHabitLog = data.habits.some(h => data.logs.has(fecha + '|' + h.nombre));
+
+    // Día evaluado = no es futuro y tiene algún registro (hábito u objetivo)
+    const evaluated = !future && (hasHabitLog || dayObjectives.length > 0);
+
+    const cells = {};   // true = ✓, false = ✕, null = "-"
+    let done = 0;
+    data.habits.forEach(h => {
+      const ok = data.logs.get(fecha + '|' + h.nombre) === true;
+      if (ok) done++;
+      cells[h.nombre] = evaluated ? ok : null;
+    });
+
+    const habPct = (evaluated && totalHabits > 0) ? (done / totalHabits) * 100 : null;
+    const objPct = (evaluated && dayObjectives.length > 0)
+      ? (dayObjectives.filter(o => o.hecho).length / dayObjectives.length) * 100
+      : null;
+
+    // Calificación del día = promedio de ambos cumplimientos (si falta uno, cuenta el otro)
+    let calif = null;
+    if (habPct !== null && objPct !== null) calif = (habPct + objPct) / 2;
+    else if (habPct !== null) calif = habPct;
+    else if (objPct !== null) calif = objPct;
+
+    rows.push({ day: d, fecha, future, evaluated, cells, habPct, objPct, calif });
+  }
+
+  // Columna TOTAL: solo sobre días evaluados
+  const evaluatedDays = rows.filter(r => r.evaluated);
+  const perHabit = {};
+  data.habits.forEach(h => {
+    perHabit[h.nombre] = evaluatedDays.length
+      ? (evaluatedDays.filter(r => r.cells[h.nombre] === true).length / evaluatedDays.length) * 100
+      : null;
   });
 
-  const { data: objetivos } = await client
-    .from('habit_objectives')
-    .select('objetivo, hecho')
-    .eq('user_id', currentUserId)
-    .eq('fecha', fecha);
+  let best = null;
+  let worst = null;
+  data.habits.forEach(h => {
+    const v = perHabit[h.nombre];
+    if (v === null) return;
+    if (!best || v > best.value) best = { name: h.nombre, value: v };
+    if (!worst || v < worst.value) worst = { name: h.nombre, value: v };
+  });
 
-  objetivosList.innerHTML = '';
-  if (objetivos && objetivos.length > 0) {
-    objetivos.forEach(o => addObjetivoRow(o.objetivo, o.hecho));
-  } else {
-    addObjetivoRow();
-  }
+  const totals = {
+    habits: average(evaluatedDays.map(r => r.habPct).filter(v => v !== null)),
+    objectives: average(evaluatedDays.map(r => r.objPct).filter(v => v !== null)),
+    calif: average(evaluatedDays.map(r => r.calif).filter(v => v !== null)),
+    evaluatedDays: evaluatedDays.length,
+    perHabit,
+    best,
+    worst
+  };
+
+  return { rows, totals };
 }
 
-// Guardar el track del día
-$('save-track-btn').addEventListener('click', async () => {
-  const btn = $('save-track-btn');
-  const msg = $('track-message');
-  btn.disabled = true;
-  clearMessage(msg);
-  const fecha = todayStr();
-
-  const habitRows = HABITS.map(habito => ({
-    user_id: currentUserId,
-    fecha,
-    habito,
-    hecho: getHabitBox(habito).checked
-  }));
-
-  const { error: habitError } = await client
-    .from('habit_logs')
-    .upsert(habitRows, { onConflict: 'user_id,fecha,habito' });
-
-  const objetivoRows = [...objetivosList.querySelectorAll('.objective-row')]
-    .map(row => ({
-      texto: row.querySelector('.objective-row__text').value.trim(),
-      hecho: row.querySelector('.objective-row__check').checked
-    }))
-    .filter(o => o.texto.length > 0);
-
-  await client.from('habit_objectives').delete().eq('user_id', currentUserId).eq('fecha', fecha);
-
-  let objetivoError = null;
-  if (objetivoRows.length > 0) {
-    const { error } = await client.from('habit_objectives').insert(
-      objetivoRows.map(o => ({ user_id: currentUserId, fecha, objetivo: o.texto, hecho: o.hecho }))
-    );
-    objetivoError = error;
-  }
-
-  btn.disabled = false;
-  const error = habitError || objetivoError;
-  showMessage(msg, error ? 'No se pudo guardar: ' + error.message : 'Guardado correctamente.', error ? 'error' : 'success');
-
-  await loadStats();
-});
-
-// ═══════════════ 7. HÁBITOS: ESTADÍSTICAS Y GRÁFICOS ═══════════════
+// ═══════════════ 8. HÁBITOS: PINTAR LA PANTALLA ═══════════════
 function setText(ids, text) {
   ids.forEach(id => { $(id).textContent = text; });
 }
 
-async function loadStats() {
-  const fecha = todayStr();
+function renderHabitos() {
+  const model = computeMonth(habitData);
+  lastModel = model;
 
-  const since = new Date();
-  since.setDate(since.getDate() - 29);
-  const sinceStr = dateToStr(since);
+  $('habit-period-label').textContent =
+    MONTH_NAMES[habitData.month - 1] + ' de ' + habitData.year +
+    '. Marca hábitos y objetivos del día seleccionado (hoy por defecto); pulsa el número de un día en la tabla para cambiar de día.';
 
-  const { data: allLogs } = await client
-    .from('habit_logs')
-    .select('fecha, habito, hecho')
-    .eq('user_id', currentUserId)
-    .gte('fecha', sinceStr)
-    .order('fecha');
+  renderHabitList();
+  renderObjectiveList();
+  renderMetrics(model);
+  renderMonthChart(model);
+  renderMatrix(model);
+}
 
-  const { data: allObjetivos } = await client
-    .from('habit_objectives')
-    .select('fecha, hecho')
-    .eq('user_id', currentUserId)
-    .gte('fecha', sinceStr);
+function updateProgress(prefix, marked, total) {
+  const pct = total > 0 ? (marked / total) * 100 : 0;
+  const label = activeFecha() === todayStr() ? 'Progreso de hoy:' : 'Progreso del ' + activeDay + '/' + habitData.month + ':';
+  $(prefix + '-progress-label').textContent = label;
+  $(prefix + '-progress-text').textContent = fmtPct(pct, 2) + ' de realización';
+  $(prefix + '-progress-bar').style.width = pct + '%';
+}
 
-  const logs = allLogs || [];
-  const objetivos = allObjetivos || [];
+function makeRemoveButton(label, onClick) {
+  const btn = makeEl('button', 'check-row__remove', '✕');
+  btn.type = 'button';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.addEventListener('click', onClick);
+  return btn;
+}
 
-  // Estadísticas de hoy
-  const todayLogs = logs.filter(l => l.fecha === fecha);
-  const todayObjetivos = objetivos.filter(o => o.fecha === fecha);
-  const pctH = todayLogs.length > 0 ? (todayLogs.filter(l => l.hecho).length / todayLogs.length) * 100 : 0;
-  const pctO = todayObjetivos.length > 0 ? (todayObjetivos.filter(o => o.hecho).length / todayObjetivos.length) * 100 : 0;
-  const calif = todayObjetivos.length > 0 ? (pctH + pctO) / 2 : pctH;
+// Rectángulo 1: hábitos
+function renderHabitList() {
+  const list = $('habit-list');
+  list.innerHTML = '';
+  const fecha = activeFecha();
+  const locked = activeIsFuture();
 
-  setText(['stat-habitos', 'dash-habitos'], Math.round(pctH) + '%');
-  setText(['stat-objetivos', 'dash-objetivos'], Math.round(pctO) + '%');
-  setText(['stat-calificacion', 'dash-calificacion'], Math.round(calif) + '%');
-
-  // Serie de los últimos 14 días
-  const days = [];
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    days.push(dateToStr(d));
+  if (habitData.habits.length === 0) {
+    list.appendChild(makeEl('p', 'empty-note', 'Todavía no hay hábitos en este mes.'));
+    const copyBtn = makeEl('button', 'btn btn--ghost btn--small', 'Copiar del mes anterior');
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', copyPreviousMonthHabits);
+    list.appendChild(copyBtn);
   }
 
-  const dailyScores = days.map(day => {
-    const dayLogs = logs.filter(l => l.fecha === day);
-    const dayObjs = objetivos.filter(o => o.fecha === day);
-    if (dayLogs.length === 0 && dayObjs.length === 0) return null;
-    const h = dayLogs.length > 0 ? (dayLogs.filter(l => l.hecho).length / dayLogs.length) * 100 : null;
-    const o = dayObjs.length > 0 ? (dayObjs.filter(x => x.hecho).length / dayObjs.length) * 100 : null;
-    if (h === null) return o;
-    if (o === null) return h;
-    return (h + o) / 2;
+  habitData.habits.forEach(h => {
+    const row = makeEl('section', 'check-row');
+
+    const box = makeEl('input', 'check-row__box');
+    box.type = 'checkbox';
+    box.id = 'habit-box-' + h.id;
+    box.checked = habitData.logs.get(fecha + '|' + h.nombre) === true;
+    box.disabled = locked;
+    box.addEventListener('change', () => setHabitLog(h.nombre, fecha, box.checked));
+
+    const label = makeEl('label', 'check-row__label', h.nombre);
+    label.htmlFor = box.id;
+
+    row.append(box, label, makeRemoveButton('Eliminar hábito', () => removeHabit(h)));
+    list.appendChild(row);
   });
 
+  const marked = habitData.habits.filter(h => habitData.logs.get(fecha + '|' + h.nombre) === true).length;
+  updateProgress('habit', marked, habitData.habits.length);
+}
+
+// Rectángulo 2: objetivos del día seleccionado
+function renderObjectiveList() {
+  const list = $('objective-list');
+  list.innerHTML = '';
+  const fecha = activeFecha();
+  const locked = activeIsFuture();
+  const items = habitData.objectives.filter(o => o.fecha === fecha);
+
+  if (items.length === 0) {
+    list.appendChild(makeEl('p', 'empty-note', locked ? 'Este día todavía no ha llegado.' : 'Sin objetivos para este día.'));
+  }
+
+  items.forEach(o => {
+    const row = makeEl('section', 'check-row');
+
+    const box = makeEl('input', 'check-row__box');
+    box.type = 'checkbox';
+    box.id = 'objective-box-' + o.id;
+    box.checked = o.hecho;
+    box.disabled = locked;
+    box.addEventListener('change', () => toggleObjective(o, box.checked));
+
+    const label = makeEl('label', 'check-row__label', o.objetivo);
+    label.htmlFor = box.id;
+
+    row.append(box, label, makeRemoveButton('Eliminar objetivo', () => removeObjective(o)));
+    list.appendChild(row);
+  });
+
+  $('objective-input').disabled = locked;
+  $('objective-form').querySelector('button').disabled = locked;
+  updateProgress('objective', items.filter(o => o.hecho).length, items.length);
+}
+
+// Rectángulo 3: estadísticas generales
+function renderMetrics(model) {
+  const t = model.totals;
+  $('metric-total').textContent = fmtPct(t.calif, 2);
+  $('metric-days').textContent = t.evaluatedDays + (t.evaluatedDays === 1 ? ' día' : ' días');
+  $('metric-best').textContent = t.best ? t.best.name : '-';
+  $('metric-worst').textContent = t.worst ? t.worst.name : '-';
+}
+
+// Rectángulo 4: gráfico de líneas con la etiqueta del % sobre cada punto
+const valueLabelsPlugin = {
+  id: 'valueLabels',
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    const points = chart.getDatasetMeta(0).data;
+    ctx.save();
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.fillStyle = cssVar('--chart-legend');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    points.forEach((point, i) => {
+      const value = chart.data.datasets[0].data[i];
+      if (value === null || value === undefined) return;
+      ctx.fillText(Math.round(value) + '%', point.x, point.y - 8);
+    });
+    ctx.restore();
+  }
+};
+
+function renderMonthChart(model) {
+  const color = sectionColor('habitos', '--section');
   const chartText = cssVar('--chart-text');
-  const chartGrid = cssVar('--chart-grid');
 
-  const axisStyle = {
-    y: { min: 0, max: 100, ticks: { color: chartText }, grid: { color: chartGrid } },
-    x: { ticks: { color: chartText }, grid: { display: false } }
-  };
-
-  const habitColor = sectionColor('habitos', '--section');
-  const habitColor2 = sectionColor('habitos', '--section-2');
-
-  if (chartDiario) chartDiario.destroy();
-  chartDiario = new Chart($('chart-diario'), {
+  if (chartMensual) chartMensual.destroy();
+  chartMensual = new Chart($('chart-mensual'), {
     type: 'line',
     data: {
-      labels: days.map(d => d.slice(5)),
+      labels: model.rows.map(r => String(r.day)),
       datasets: [{
-        label: 'Calificación del día (%)',
-        data: dailyScores,
-        borderColor: habitColor,
-        backgroundColor: habitColor + '26',   // mismo color con transparencia
-        pointBackgroundColor: habitColor,
-        spanGaps: true,
-        tension: 0.3,
-        fill: true
-      }]
-    },
-    options: { scales: axisStyle, plugins: { legend: { labels: { color: cssVar('--chart-legend') } } } }
-  });
-
-  // Cumplimiento por hábito
-  const habitPct = HABITS.map(h => {
-    const hLogs = logs.filter(l => l.habito === h);
-    if (hLogs.length === 0) return 0;
-    return Math.round((hLogs.filter(l => l.hecho).length / hLogs.length) * 100);
-  });
-
-  if (chartHabitos) chartHabitos.destroy();
-  chartHabitos = new Chart($('chart-habitos'), {
-    type: 'line',
-    data: {
-      labels: HABITS,
-      datasets: [{
-        label: '% cumplido',
-        data: habitPct,
-        borderColor: habitColor,
-        backgroundColor: habitColor + '26',
-        pointBackgroundColor: habitColor2,
-        pointBorderColor: habitColor,
-        pointRadius: 5,
+        label: '% de Cumplimiento',
+        data: model.rows.map(r => r.habPct),
+        borderColor: color,
+        backgroundColor: color + '26',
+        pointBackgroundColor: color,
+        pointRadius: 4,
         tension: 0.25,
-        fill: true
+        fill: true,
+        spanGaps: true
       }]
     },
-    options: { scales: axisStyle, plugins: { legend: { display: false } } }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      layout: { padding: { top: 24, right: 8 } },
+      scales: {
+        y: { min: 0, max: 100, ticks: { color: chartText, callback: v => v + '%' }, grid: { color: cssVar('--chart-grid') } },
+        x: { ticks: { color: chartText }, grid: { display: false } }
+      },
+      plugins: { legend: { display: false } }
+    },
+    plugins: [valueLabelsPlugin]
   });
 }
 
-// ═══════════════ 8. FINANZAS ═══════════════
+// Rectángulo 5: matriz de cumplimiento mensual
+function renderMatrix(model) {
+  const wrap = $('matrix-wrap');
+  wrap.innerHTML = '';
+  const { rows, totals } = model;
+  const columns = rows.length + 2;
+
+  const table = makeEl('table', 'matrix');
+
+  // Cabecera: HÁBITOS | 1..N | TOTAL
+  const thead = makeEl('thead');
+  const headRow = makeEl('tr');
+  headRow.appendChild(makeEl('th', 'matrix__name', 'HÁBITOS'));
+  rows.forEach(r => {
+    const th = makeEl('th', 'matrix__head' + (r.day === activeDay ? ' matrix__head--active' : ''));
+    const btn = makeEl('button', 'matrix__day', String(r.day));
+    btn.type = 'button';
+    btn.disabled = r.future;
+    btn.title = r.future ? 'Día futuro' : 'Seleccionar este día';
+    btn.addEventListener('click', () => { activeDay = r.day; renderHabitos(); });
+    th.appendChild(btn);
+    headRow.appendChild(th);
+  });
+  headRow.appendChild(makeEl('th', 'matrix__head', 'TOTAL'));
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = makeEl('tbody');
+
+  // Una fila por hábito del mes
+  habitData.habits.forEach(h => {
+    const tr = makeEl('tr');
+    tr.appendChild(makeEl('td', 'matrix__name', h.nombre));
+
+    rows.forEach(r => {
+      const value = r.cells[h.nombre];
+      let cls = 'matrix__cell';
+      if (value === true) cls += ' matrix__cell--done';
+      else if (value === false) cls += ' matrix__cell--missed';
+      if (r.day === activeDay) cls += ' matrix__cell--active-col';
+      if (!r.future) cls += ' matrix__cell--editable';
+
+      const td = makeEl('td', cls, value === true ? '✓' : value === false ? '✕' : '-');
+      if (!r.future) {
+        td.tabIndex = 0;
+        td.setAttribute('role', 'button');
+        td.title = 'Marcar / desmarcar';
+        const toggle = () => setHabitLog(h.nombre, r.fecha, value !== true);
+        td.addEventListener('click', toggle);
+        td.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+        });
+      }
+      tr.appendChild(td);
+    });
+
+    tr.appendChild(makeEl('td', 'matrix__total', fmtPct(totals.perHabit[h.nombre], 2)));
+    tbody.appendChild(tr);
+  });
+
+  // Filas de resumen
+  const summaryRow = (label, valueOf, total) => {
+    const tr = makeEl('tr', 'matrix__row--summary');
+    tr.appendChild(makeEl('td', 'matrix__name', label));
+    rows.forEach(r => tr.appendChild(makeEl('td', 'matrix__cell', fmtPct(valueOf(r), 0))));
+    tr.appendChild(makeEl('td', 'matrix__total', fmtPct(total, 2)));
+    return tr;
+  };
+
+  tbody.appendChild(summaryRow('% de Cumplimiento', r => r.habPct, totals.habits));
+
+  const separator = makeEl('tr', 'matrix__separator');
+  const sepCell = makeEl('td', '', 'OBJETIVOS DEL DIA');
+  sepCell.colSpan = columns;
+  separator.appendChild(sepCell);
+  tbody.appendChild(separator);
+
+  tbody.appendChild(summaryRow('% de Cumplimiento', r => r.objPct, totals.objectives));
+  tbody.appendChild(summaryRow('Calificación del dia', r => r.calif, totals.calif));
+
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+}
+
+// ═══════════════ 9. HÁBITOS: GUARDADO (AUTOMÁTICO AL INSTANTE) ═══════════════
+// Tras cualquier cambio se repinta todo al momento y se guarda en Supabase en segundo plano
+function afterHabitChange() {
+  renderHabitos();
+  if (isRealCurrentMonth()) refreshDashboardHabits(habitData);
+}
+
+async function setHabitLog(habito, fecha, value) {
+  habitData.logs.set(fecha + '|' + habito, value);
+  afterHabitChange();
+
+  const { error } = await client.from('habit_logs')
+    .upsert({ user_id: currentUserId, fecha, habito, hecho: value }, { onConflict: 'user_id,fecha,habito' });
+
+  if (error) {
+    showMessage($('habit-message'), 'No se pudo guardar: ' + error.message, 'error');
+    await loadHabitos();   // volver al estado real de la base de datos
+  } else {
+    clearMessage($('habit-message'));
+  }
+}
+
+$('habit-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('habit-input');
+  const nombre = input.value.trim();
+  if (!nombre) return;
+
+  if (habitData.habits.some(h => h.nombre.toLowerCase() === nombre.toLowerCase())) {
+    showMessage($('habit-message'), 'Ese hábito ya existe en este mes.', 'error');
+    return;
+  }
+
+  const { error } = await client.from('habit_definitions')
+    .insert({ user_id: currentUserId, anio: habitData.year, mes: habitData.month, nombre });
+
+  if (error) {
+    showMessage($('habit-message'), 'No se pudo añadir: ' + error.message, 'error');
+    return;
+  }
+  input.value = '';
+  clearMessage($('habit-message'));
+  await loadHabitos();
+});
+
+async function removeHabit(habit) {
+  if (!confirm('¿Eliminar "' + habit.nombre + '" de este mes? También se borrarán sus registros del mes.')) return;
+
+  const { first, last } = monthRange(habitData.year, habitData.month);
+
+  // Actualización inmediata en pantalla
+  habitData.habits = habitData.habits.filter(h => h.id !== habit.id);
+  [...habitData.logs.keys()].filter(k => k.endsWith('|' + habit.nombre)).forEach(k => habitData.logs.delete(k));
+  afterHabitChange();
+
+  const { error: logsError } = await client.from('habit_logs').delete()
+    .eq('user_id', currentUserId).eq('habito', habit.nombre).gte('fecha', first).lte('fecha', last);
+  const { error } = await client.from('habit_definitions').delete().eq('id', habit.id);
+
+  if (error || logsError) {
+    showMessage($('habit-message'), 'No se pudo eliminar: ' + (error || logsError).message, 'error');
+    await loadHabitos();
+  }
+}
+
+async function copyPreviousMonthHabits() {
+  const { year, month } = habitData;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
+
+  const { data, error } = await client.from('habit_definitions').select('nombre')
+    .eq('user_id', currentUserId).eq('anio', prevYear).eq('mes', prevMonth).order('created_at');
+
+  if (error) { showMessage($('habit-message'), 'No se pudo copiar: ' + error.message, 'error'); return; }
+  if (!data || data.length === 0) { showMessage($('habit-message'), 'El mes anterior no tiene hábitos.', 'error'); return; }
+
+  const { error: insertError } = await client.from('habit_definitions')
+    .insert(data.map(d => ({ user_id: currentUserId, anio: year, mes: month, nombre: d.nombre })));
+
+  if (insertError) { showMessage($('habit-message'), 'No se pudo copiar: ' + insertError.message, 'error'); return; }
+  clearMessage($('habit-message'));
+  await loadHabitos();
+}
+
+// Objetivos (independientes por día)
+$('objective-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = $('objective-input');
+  const objetivo = input.value.trim();
+  if (!objetivo || activeIsFuture()) return;
+
+  const { data, error } = await client.from('habit_objectives')
+    .insert({ user_id: currentUserId, fecha: activeFecha(), objetivo, hecho: false })
+    .select('id, fecha, objetivo, hecho')
+    .single();
+
+  if (error) {
+    showMessage($('objective-message'), 'No se pudo añadir: ' + error.message, 'error');
+    return;
+  }
+  habitData.objectives.push(data);
+  input.value = '';
+  clearMessage($('objective-message'));
+  afterHabitChange();
+});
+
+async function toggleObjective(objective, value) {
+  objective.hecho = value;
+  afterHabitChange();
+
+  const { error } = await client.from('habit_objectives').update({ hecho: value }).eq('id', objective.id);
+  if (error) {
+    showMessage($('objective-message'), 'No se pudo guardar: ' + error.message, 'error');
+    await loadHabitos();
+  }
+}
+
+async function removeObjective(objective) {
+  habitData.objectives = habitData.objectives.filter(o => o.id !== objective.id);
+  afterHabitChange();
+
+  const { error } = await client.from('habit_objectives').delete().eq('id', objective.id);
+  if (error) {
+    showMessage($('objective-message'), 'No se pudo eliminar: ' + error.message, 'error');
+    await loadHabitos();
+  }
+}
+
+// ═══════════════ 10. DASHBOARD: RESUMEN DE HOY ═══════════════
+function refreshDashboardHabits(data) {
+  const today = todayStr();
+  const total = data.habits.length;
+  const marked = data.habits.filter(h => data.logs.get(today + '|' + h.nombre) === true).length;
+  const objectives = data.objectives.filter(o => o.fecha === today);
+
+  const pctH = total > 0 ? (marked / total) * 100 : 0;
+  const pctO = objectives.length > 0 ? (objectives.filter(o => o.hecho).length / objectives.length) * 100 : 0;
+  const calif = objectives.length > 0 ? (pctH + pctO) / 2 : pctH;
+
+  setText(['dash-habitos'], fmtPct(pctH, 0));
+  setText(['dash-objetivos'], fmtPct(pctO, 0));
+  setText(['dash-calificacion'], fmtPct(calif, 0));
+}
+
+// Si la pestaña de hábitos muestra otro mes, el dashboard necesita los datos del mes real
+async function loadDashboardHabits() {
+  const t = new Date();
+  const year = t.getFullYear();
+  const month = t.getMonth() + 1;
+  const data = (habitData.year === year && habitData.month === month)
+    ? habitData
+    : await fetchMonthData(year, month);
+  refreshDashboardHabits(data);
+}
+
+// ═══════════════ 11. FINANZAS ═══════════════
 const modalOverlay = $('modal-overlay');
 const modalForm = $('modal-form');
 const modalClase = $('modal-clase');
@@ -643,7 +999,7 @@ async function loadFinanzas() {
   });
 }
 
-// ═══════════════ 9. CALENDARIO ═══════════════
+// ═══════════════ 12. CALENDARIO ═══════════════
 let calDate = new Date();
 calDate.setDate(1);
 
@@ -702,7 +1058,7 @@ async function renderCalendar() {
   }
 }
 
-// ═══════════════ 10. ARRANQUE: ¿YA HAY SESIÓN ABIERTA? ═══════════════
+// ═══════════════ 13. ARRANQUE: ¿YA HAY SESIÓN ABIERTA? ═══════════════
 client.auth.getSession().then(({ data }) => {
   if (data.session) enterApp(data.session.user);
 });
