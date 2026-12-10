@@ -125,30 +125,50 @@
     <main class="content">
 
       <!-- Dashboard -->
-      <section id="view-dashboard" class="view view--active" data-section="dashboard">
+      <section id="view-dashboard" class="view view--wide view--active" data-section="dashboard">
         <h2 class="view__title">Dashboard</h2>
         <p class="view__desc">Resumen rápido de tu día.</p>
 
-        <article class="card">
-          <h3 class="card__title">Hábitos de hoy</h3>
-          <section class="stats">
-            <p class="stat"><span class="stat__value" id="dash-habitos">–</span><span class="stat__label">Hábitos cumplidos</span></p>
-            <p class="stat"><span class="stat__value" id="dash-objetivos">–</span><span class="stat__label">Objetivos cumplidos</span></p>
-            <p class="stat"><span class="stat__value" id="dash-calificacion">–</span><span class="stat__label">Calificación del día</span></p>
-          </section>
-          <button type="button" class="btn btn--ghost" data-view="habitos">Ir al track de hábitos</button>
-        </article>
+        <section class="dash-board">
 
-        <article class="card">
-          <h3 id="dash-finanzas-title" class="card__title">Finanzas</h3>
-          <section class="stats">
-            <p class="stat"><span class="stat__value" id="dash-ingresos">–</span><span class="stat__label">Ingresos</span></p>
-            <p class="stat"><span class="stat__value" id="dash-gastos">–</span><span class="stat__label">Gastos</span></p>
-            <p class="stat"><span class="stat__value" id="dash-prestamos">–</span><span class="stat__label">Préstamos</span></p>
-            <p class="stat"><span class="stat__value" id="dash-ahorros">–</span><span class="stat__label">Ahorros</span></p>
-          </section>
-          <button type="button" class="btn btn--ghost" data-view="finanzas">Ir a finanzas</button>
-        </article>
+          <!-- Calendario de hoy -->
+          <article class="card card--fill">
+            <h3 class="card__title card__title--caps">Calendario de hoy</h3>
+            <p id="dash-cal-date" class="dash-date"></p>
+            <section id="dash-cal-list" class="dash-events"></section>
+            <p id="dash-cal-pending" class="dash-pending"></p>
+          </article>
+
+          <!-- Distribución de finanzas -->
+          <article class="card card--fill">
+            <h3 class="card__title card__title--caps">Distribución de finanzas</h3>
+            <p id="dash-fin-period" class="card__text"></p>
+            <section class="chart-box chart-box--donut"><canvas id="chart-dash-donut"></canvas></section>
+            <ul class="legend">
+              <li class="legend__item"><span class="legend__dot legend__dot--ingresos"></span>Ingresos</li>
+              <li class="legend__item"><span class="legend__dot legend__dot--gastos"></span>Gastos</li>
+              <li class="legend__item"><span class="legend__dot legend__dot--prestamos"></span>Préstamos</li>
+              <li class="legend__item"><span class="legend__dot legend__dot--ahorros"></span>Ahorros</li>
+            </ul>
+          </article>
+
+          <!-- Hábitos de hoy -->
+          <article class="card card--fill">
+            <h3 class="card__title card__title--caps">Hábitos de hoy</h3>
+            <section class="metrics">
+              <p class="metric"><span class="metric__label">Hábitos cumplidos</span><span id="dash-habitos" class="metric__value">-</span></p>
+              <p class="metric"><span class="metric__label">Objetivos cumplidos</span><span id="dash-objetivos" class="metric__value">-</span></p>
+              <p class="metric"><span class="metric__label">Calificación del día</span><span id="dash-calificacion" class="metric__value">-</span></p>
+              <p class="metric"><span class="metric__label">Días Completados</span><span id="dash-dias" class="metric__value">-</span></p>
+            </section>
+          </article>
+
+          <!-- Cumplimiento diario del mes -->
+          <article class="card dash-board__full">
+            <section class="chart-box"><canvas id="chart-dash-mes"></canvas></section>
+          </article>
+
+        </section>
       </section>
 
       <!-- Hábitos -->
@@ -410,7 +430,7 @@
       <!-- Calendario -->
       <section id="view-calendario" class="view" data-section="calendario">
         <h2 class="view__title">Calendario</h2>
-        <p class="view__desc">Los días con hábitos registrados aparecen resaltados en lavanda; los que tienen movimientos de dinero llevan un punto.</p>
+        <p class="view__desc">Pulsa un día para ver o añadir eventos. Los días con hábitos cumplidos aparecen resaltados en lavanda; el punto de abajo marca movimientos de dinero y el de arriba, eventos.</p>
 
         <article class="card">
           <header class="card__header">
@@ -419,6 +439,16 @@
             <button type="button" id="cal-next" class="btn btn--ghost" aria-label="Mes siguiente">→</button>
           </header>
           <section id="cal-grid" class="calendar"></section>
+        </article>
+
+        <article class="card">
+          <h3 id="cal-events-title" class="card__title card__title--caps">Eventos</h3>
+          <section id="event-list" class="events"></section>
+          <form id="event-form" class="add-row event-form">
+            <input id="event-time" class="field__input event-form__time" type="time" aria-label="Hora (opcional)" />
+            <input id="event-title" class="field__input field__input--grow" type="text" maxlength="80" placeholder="+ Añadir evento..." aria-label="Título del evento" required />
+            <button type="submit" class="btn btn--ghost">Añadir</button>
+          </form>
         </article>
       </section>
 
@@ -478,10 +508,16 @@
           <select class="field__input" id="modal-subclase" required>
             <option value="" disabled selected>Selecciona una categoría primero</option>
           </select>
+          <section class="add-row">
+            <input id="subtype-new" class="field__input field__input--grow" type="text" maxlength="30" placeholder="Nuevo subtipo..." aria-label="Nuevo subtipo" />
+            <button type="button" id="subtype-add" class="btn btn--ghost">Añadir</button>
+          </section>
+          <button type="button" id="subtype-remove" class="btn btn--ghost btn--small">Eliminar el subtipo seleccionado</button>
+          <p id="subtype-message" class="message"></p>
 
           <label class="field__label" for="modal-cantidad">Monto</label>
           <input class="field__input" id="modal-cantidad" type="number" step="0.01" min="0.01" placeholder="0.00" required />
-          <p class="field__hint">Escríbelo en positivo: el signo se aplica solo según la categoría.</p>
+          <p id="modal-hint" class="field__hint">Escríbelo en positivo: el signo se aplica solo según la categoría.</p>
 
           <label class="field__label" for="modal-fecha">Fecha</label>
           <input class="field__input" id="modal-fecha" type="date" required />

@@ -751,6 +751,34 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 }
 .modal__title { font-family: var(--font-title); font-size: 1.2rem; color: var(--section-ink); margin: 0 0 var(--space-3); }
 
+/* ═══════════════ DASHBOARD ═══════════════ */
+.dash-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.dash-board .card { margin-bottom: 0; }
+.dash-board__full { grid-column: 1 / -1; }
+
+.dash-date { margin: 0 0 var(--space-2); font-family: var(--font-title); font-size: 1.05rem; color: var(--section-ink); }
+.dash-events { flex: 1; max-height: 250px; overflow-y: auto; }
+.dash-event { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+.dash-event:last-child { border-bottom: none; }
+.dash-event__box { width: 16px; height: 16px; accent-color: var(--section); cursor: pointer; flex-shrink: 0; }
+.dash-event__time { min-width: 56px; font-weight: 600; color: var(--section-ink); font-size: 0.8rem; }
+.dash-event__title { flex: 1; word-break: break-word; }
+.dash-event--done .dash-event__title { text-decoration: line-through; color: var(--text-muted); }
+.dash-pending { margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.85rem; }
+
+/* Eventos en la pestaña Calendario */
+.events { margin-bottom: var(--space-2); }
+.event-form__time { width: 130px; flex: none; }
+.event-row { display: flex; align-items: center; gap: var(--space-2); padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+.event-row:last-child { border-bottom: none; }
+.event-row--done .event-row__title { text-decoration: line-through; color: var(--text-muted); }
+.event-row__time { min-width: 64px; font-weight: 600; color: var(--section-ink); font-size: 0.8rem; }
+.event-row__title { flex: 1; word-break: break-word; }
+
 /* ═══════════════ GYM TRACKER ═══════════════ */
 .gym-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .gym-head__desc { margin: 0; }
@@ -907,6 +935,36 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 .gym-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
 .gym-actions__dirty { color: var(--section-ink); font-size: 0.8rem; }
 
+/* Controles para quitar / añadir series (cabecera de la tabla) */
+.series-head { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.series-head__label { display: flex; flex-direction: column; align-items: center; }
+.series-ctl {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--btn-rest-bg);
+  color: var(--btn-hover-fg);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.series-ctl:hover:not(:disabled) { background: var(--btn-hover-bg); }
+.series-ctl:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.gym-table__remove svg { width: 16px; height: 16px; }
+.gym-ex__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gym-ex__ref {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+
 /* Historial (columna derecha) */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-2); }
 .chip {
@@ -1029,6 +1087,9 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .calendar__weekday { text-align: center; color: var(--text-muted); font-size: 0.75rem; padding: 4px 0; }
 .calendar__day {
+  font-family: inherit;
+  color: var(--text);
+  background: transparent;
   position: relative;
   aspect-ratio: 1 / 1;
   display: flex;
@@ -1039,6 +1100,19 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
   font-size: 0.85rem;
 }
 .calendar__day--blank { border: none; }
+button.calendar__day { cursor: pointer; }
+button.calendar__day:hover { border-color: var(--section); }
+.calendar__day--selected,
+button.calendar__day--selected:hover { outline: 2px solid var(--section); outline-offset: 1px; font-weight: 700; }
+.calendar__day--event::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--section-ink);
+}
 .calendar__day--today { border-color: var(--btn-active-bg); font-weight: 600; }
 .calendar__day--habit { background: var(--section-soft); color: var(--section-ink); border-color: var(--section); }
 .calendar__day--money::after {
@@ -1062,6 +1136,7 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 }
 
 @media (max-width: 1000px) {
+  .dash-board { grid-template-columns: 1fr; }
   .habits-board { grid-template-columns: 1fr; }
   .finance-board { grid-template-columns: 1fr; }
   .finance-board__third,
