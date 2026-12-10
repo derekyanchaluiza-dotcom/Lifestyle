@@ -140,12 +140,12 @@
         </article>
 
         <article class="card">
-          <h3 class="card__title">Finanzas</h3>
+          <h3 id="dash-finanzas-title" class="card__title">Finanzas</h3>
           <section class="stats">
-            <p class="stat"><span class="stat__value" id="dash-ahorros">–</span><span class="stat__label">Ahorros</span></p>
-            <p class="stat"><span class="stat__value" id="dash-gastos">–</span><span class="stat__label">Gastos</span></p>
             <p class="stat"><span class="stat__value" id="dash-ingresos">–</span><span class="stat__label">Ingresos</span></p>
+            <p class="stat"><span class="stat__value" id="dash-gastos">–</span><span class="stat__label">Gastos</span></p>
             <p class="stat"><span class="stat__value" id="dash-prestamos">–</span><span class="stat__label">Préstamos</span></p>
+            <p class="stat"><span class="stat__value" id="dash-ahorros">–</span><span class="stat__label">Ahorros</span></p>
           </section>
           <button type="button" class="btn btn--ghost" data-view="finanzas">Ir a finanzas</button>
         </article>
@@ -216,39 +216,195 @@
       </section>
 
       <!-- Finanzas -->
-      <section id="view-finanzas" class="view" data-section="finanzas">
+      <section id="view-finanzas" class="view view--wide" data-section="finanzas">
         <h2 class="view__title">Finanzas</h2>
-        <p class="view__desc">Resumen de tus movimientos y registro rápido de nuevos.</p>
+        <p id="finance-period-label" class="view__desc"></p>
 
-        <article class="card">
-          <section class="stats">
-            <p class="stat"><span class="stat__value" id="stat-ahorros">–</span><span class="stat__label">Ahorros</span></p>
-            <p class="stat"><span class="stat__value" id="stat-gastos">–</span><span class="stat__label">Gastos</span></p>
-            <p class="stat"><span class="stat__value" id="stat-ingresos">–</span><span class="stat__label">Ingresos</span></p>
-            <p class="stat"><span class="stat__value" id="stat-prestamos">–</span><span class="stat__label">Préstamos</span></p>
-          </section>
-        </article>
+        <section class="finance-board">
 
-        <article class="card">
-          <h3 class="card__title">Total por categoría</h3>
-          <canvas id="chart-clase" height="90"></canvas>
-        </article>
+          <!-- Tarjeta 1: movimientos del mes -->
+          <article class="card card--fill finance-board__third">
+            <h3 class="card__title card__title--caps">Movimientos</h3>
+            <section id="movimientos-list" class="movements"></section>
+            <section class="card__actions">
+              <button type="button" id="open-modal-btn" class="btn btn--primary">+ Agregar movimiento</button>
+              <button type="button" id="download-btn" class="btn btn--ghost">Descargar</button>
+            </section>
+            <p id="finance-message" class="message"></p>
+          </article>
 
-        <article class="card">
-          <header class="card__header">
-            <h3 class="card__title card__title--flush">Movimientos recientes</h3>
-            <button type="button" id="open-modal-btn" class="btn btn--primary">+ Agregar movimiento</button>
-          </header>
-          <section id="movimientos-list" class="movements"></section>
-        </article>
+          <!-- Tarjeta 2: distribución (anillo) -->
+          <article class="card card--fill finance-board__third">
+            <h3 class="card__title card__title--caps">Distribución</h3>
+            <section class="chart-box chart-box--donut"><canvas id="chart-donut"></canvas></section>
+            <ul class="legend">
+              <li class="legend__item"><span class="legend__dot legend__dot--ingresos"></span>Ingresos</li>
+              <li class="legend__item"><span class="legend__dot legend__dot--gastos"></span>Gastos</li>
+              <li class="legend__item"><span class="legend__dot legend__dot--prestamos"></span>Préstamos</li>
+              <li class="legend__item"><span class="legend__dot legend__dot--ahorros"></span>Ahorros</li>
+            </ul>
+          </article>
+
+          <!-- Tarjeta 3: estadísticas generales (2x2) -->
+          <article class="card card--fill finance-board__third">
+            <h3 class="card__title card__title--caps">Estadísticas generales</h3>
+            <section class="metrics">
+              <p class="metric"><span class="metric__label">Ingresos</span><span id="fin-ingresos" class="metric__value metric__value--money">-</span></p>
+              <p class="metric"><span class="metric__label">Gastos</span><span id="fin-gastos" class="metric__value metric__value--money">-</span></p>
+              <p class="metric"><span class="metric__label">Préstamos</span><span id="fin-prestamos" class="metric__value metric__value--money">-</span></p>
+              <p class="metric"><span class="metric__label">Ahorros</span><span id="fin-ahorros" class="metric__value metric__value--money">-</span></p>
+            </section>
+          </article>
+
+          <!-- Tarjeta 4: total por categoría (barras con línea base en 0) -->
+          <article class="card finance-board__half">
+            <h3 class="card__title card__title--caps">Total por categoría</h3>
+            <section class="chart-box"><canvas id="chart-bars"></canvas></section>
+          </article>
+
+          <!-- Tarjeta 5: detalle por estadística -->
+          <article class="card card--fill finance-board__half">
+            <h3 class="card__title card__title--caps">Detalle por estadística</h3>
+            <section class="detail__filters">
+              <section class="detail__field">
+                <label class="field__label" for="detail-clase">Estadística</label>
+                <select id="detail-clase" class="field__input">
+                  <option value="Ingresos">Ingresos</option>
+                  <option value="Gastos">Gastos</option>
+                  <option value="Prestamos">Préstamos</option>
+                  <option value="Ahorros">Ahorros</option>
+                </select>
+              </section>
+              <section class="detail__field">
+                <label class="field__label" for="detail-subtipo">Subtipo</label>
+                <select id="detail-subtipo" class="field__input"></select>
+              </section>
+            </section>
+
+            <p id="detail-total" class="detail__total">$0.00</p>
+            <p id="detail-subtitle" class="detail__subtitle">Total Ingresos Seleccionados</p>
+            <section id="detail-breakdown" class="detail__list"></section>
+            <p id="detail-count" class="detail__count">0 movimientos registrados</p>
+          </article>
+
+        </section>
       </section>
 
-      <!-- Gym -->
-      <section id="view-gym" class="view" data-section="gym">
+      <!-- Gym tracker -->
+      <section id="view-gym" class="view view--wide" data-section="gym">
         <h2 class="view__title">Gym tracker</h2>
-        <article class="card">
-          <p class="empty-note">Próximamente: aquí irá el registro de tus entrenamientos.</p>
-        </article>
+        <header class="gym-head">
+          <p class="view__desc gym-head__desc">Estadísticas de tus entrenamientos y control semanal</p>
+          <button type="button" id="gym-clear-sample" class="btn btn--ghost btn--small" hidden>Borrar datos de ejemplo</button>
+        </header>
+
+        <section class="gym-board">
+
+          <!-- Planificación -->
+          <article class="card card--fill gym-board__plan">
+            <h3 class="card__title card__title--caps">Planificación</h3>
+            <section id="gym-days" class="daybar" role="group" aria-label="Día del mes"></section>
+            <section class="table-wrap"><table id="gym-table" class="gym-table"></table></section>
+            <section class="gym-actions">
+              <button type="button" id="gym-add-btn" class="btn btn--ghost">+ Añadir o crear ejercicio</button>
+              <span id="gym-dirty" class="gym-actions__dirty" hidden>Cambios sin guardar</span>
+              <button type="button" id="gym-save-btn" class="btn btn--primary">Guardar Sesión</button>
+            </section>
+          </article>
+
+          <!-- Distribución muscular / historial de ejercicios -->
+          <article class="card card--fill gym-board__side">
+            <h3 class="card__title card__title--caps">Distribución muscular — Historial de ejercicios</h3>
+            <section id="gym-groups" class="chips"></section>
+            <section id="gym-history" class="history"></section>
+          </article>
+
+          <!-- Cardio -->
+          <article class="card gym-board__full">
+            <h3 class="card__title card__title--caps">Cardio</h3>
+            <section class="chart-box"><canvas id="chart-cardio"></canvas></section>
+            <form id="cardio-form" class="inline-form">
+              <section class="inline-form__field">
+                <label class="field__label" for="cardio-km">Distancia (km)</label>
+                <input id="cardio-km" class="field__input" type="number" step="0.1" min="0.1" placeholder="5.2" required />
+              </section>
+              <section class="inline-form__field">
+                <label class="field__label" for="cardio-min">Tiempo (min)</label>
+                <input id="cardio-min" class="field__input" type="number" step="1" min="1" placeholder="32" required />
+              </section>
+              <button type="submit" class="btn btn--primary">+ Añadir</button>
+            </form>
+            <section id="cardio-day-list" class="cardio-list"></section>
+            <p id="cardio-message" class="message"></p>
+          </article>
+
+          <!-- Índice de masa corporal -->
+          <article class="card gym-board__half">
+            <h3 class="card__title card__title--caps">Índice de masa corporal (IMC)</h3>
+            <section class="imc">
+              <form id="imc-form" class="imc__form">
+                <label class="field__label" for="imc-peso">Peso (kg)</label>
+                <input id="imc-peso" class="field__input" type="number" step="0.1" min="20" max="400" required />
+                <label class="field__label" for="imc-altura">Altura (cm)</label>
+                <input id="imc-altura" class="field__input" type="number" step="0.1" min="100" max="250" required />
+                <label class="field__label" for="imc-edad">Edad</label>
+                <input id="imc-edad" class="field__input" type="number" step="1" min="10" max="100" required />
+                <label class="field__label" for="imc-sexo">Sexo</label>
+                <select id="imc-sexo" class="field__input">
+                  <option value="Hombre">Hombre</option>
+                  <option value="Mujer">Mujer</option>
+                </select>
+                <button type="submit" class="btn btn--primary btn--block">+ Calcular</button>
+                <p id="imc-message" class="message"></p>
+              </form>
+
+              <section class="imc__results">
+                <article class="result">
+                  <p class="result__label">IMC</p>
+                  <p id="imc-value" class="result__value">–</p>
+                  <section class="bmi-bar" aria-hidden="true">
+                    <span class="bmi-bar__seg bmi-bar__seg--low"></span>
+                    <span class="bmi-bar__seg bmi-bar__seg--ok"></span>
+                    <span class="bmi-bar__seg bmi-bar__seg--high"></span>
+                    <span id="imc-marker" class="bmi-bar__marker" hidden></span>
+                  </section>
+                  <p id="imc-badge" class="badge">Sin calcular</p>
+                </article>
+                <article class="result">
+                  <p class="result__label">Peso ideal</p>
+                  <p id="imc-ideal" class="result__value">–</p>
+                  <p class="result__hint">IMC entre 18.5 y 24.9</p>
+                </article>
+                <article class="result">
+                  <p class="result__label">Metabolismo basal (TMB)</p>
+                  <p id="imc-tmb" class="result__value">–</p>
+                  <p class="result__hint">Mifflin-St Jeor</p>
+                </article>
+                <article class="result">
+                  <p class="result__label">Grasa corporal estimada</p>
+                  <p id="imc-grasa" class="result__value">–</p>
+                  <p class="result__hint">Deurenberg</p>
+                </article>
+              </section>
+            </section>
+          </article>
+
+          <!-- Progreso por ejercicio -->
+          <article class="card card--fill gym-board__half">
+            <header class="card__header card__header--top">
+              <section>
+                <h3 class="card__title card__title--caps card__title--flush">Progreso por ejercicio</h3>
+                <p class="card__text">Últimas 5 sesiones</p>
+              </section>
+              <label class="progress-select">
+                <span class="period__label">Ejercicio</span>
+                <select id="gym-progress-ex" class="field__input"></select>
+              </label>
+            </header>
+            <section class="table-wrap"><table id="gym-progress-table" class="gym-table gym-table--compact"></table></section>
+          </article>
+
+        </section>
       </section>
 
       <!-- Calendario -->
@@ -304,29 +460,33 @@
 
     </main>
 
-    <!-- Ventana (modal) del formulario de contabilidad -->
+    <!-- Ventana (modal) del formulario de nuevo movimiento -->
     <aside id="modal-overlay" class="modal">
       <article class="modal__box" data-section="finanzas">
-        <h3 class="modal__title">Formulario Contabilidad</h3>
+        <h3 class="modal__title">Agregar movimiento</h3>
         <form id="modal-form">
-          <label class="field__label" for="modal-clase">Clase</label>
+          <label class="field__label" for="modal-clase">Categoría</label>
           <select class="field__input" id="modal-clase" required>
-            <option value="" disabled selected>Selecciona una clase</option>
-            <option value="Ahorros">Ahorros</option>
-            <option value="Gastos">Gastos</option>
+            <option value="" disabled selected>Selecciona una categoría</option>
             <option value="Ingresos">Ingresos</option>
-            <option value="Prestamos">Prestamos</option>
+            <option value="Gastos">Gastos</option>
+            <option value="Prestamos">Préstamos</option>
+            <option value="Ahorros">Ahorros</option>
           </select>
 
-          <label class="field__label" for="modal-subclase">Subclase</label>
+          <label class="field__label" for="modal-subclase">Subtipo / Concepto</label>
           <select class="field__input" id="modal-subclase" required>
-            <option value="" disabled selected>Selecciona una clase primero</option>
+            <option value="" disabled selected>Selecciona una categoría primero</option>
           </select>
 
-          <label class="field__label" for="modal-cantidad">Cantidad</label>
-          <input class="field__input" id="modal-cantidad" type="number" step="0.01" placeholder="0.00" required />
+          <label class="field__label" for="modal-cantidad">Monto</label>
+          <input class="field__input" id="modal-cantidad" type="number" step="0.01" min="0.01" placeholder="0.00" required />
+          <p class="field__hint">Escríbelo en positivo: el signo se aplica solo según la categoría.</p>
 
-          <label class="field__label" for="modal-comentario">Comentario</label>
+          <label class="field__label" for="modal-fecha">Fecha</label>
+          <input class="field__input" id="modal-fecha" type="date" required />
+
+          <label class="field__label" for="modal-comentario">Nota (opcional)</label>
           <input class="field__input" id="modal-comentario" type="text" placeholder="Opcional" />
 
           <label class="field__label" for="modal-imagen">Imagen (opcional)</label>
@@ -340,6 +500,51 @@
         </form>
       </article>
     </aside>
+
+
+    <!-- Ventana (modal) para elegir o crear un ejercicio -->
+    <aside id="gym-modal" class="modal">
+      <article class="modal__box modal__box--wide" data-section="gym">
+        <h3 class="modal__title">Añadir ejercicio</h3>
+
+        <label class="field__label" for="gym-ex-group">Elegir de la base de datos</label>
+        <select id="gym-ex-group" class="field__input">
+          <option value="Todos">Todos los grupos</option>
+          <option value="Pecho">Pecho</option>
+          <option value="Espalda">Espalda</option>
+          <option value="Pierna">Pierna</option>
+          <option value="Hombro">Hombro</option>
+          <option value="Brazo">Brazo</option>
+          <option value="Core">Core</option>
+        </select>
+        <section id="gym-ex-list" class="picker"></section>
+
+        <h4 class="modal__subtitle">O crear uno nuevo</h4>
+        <form id="gym-new-form">
+          <label class="field__label" for="gym-new-name">Nombre</label>
+          <input id="gym-new-name" class="field__input" type="text" maxlength="40" placeholder="Ej. Press Arnold" required />
+          <label class="field__label" for="gym-new-group">Grupo muscular</label>
+          <select id="gym-new-group" class="field__input">
+            <option value="Pecho">Pecho</option>
+            <option value="Espalda">Espalda</option>
+            <option value="Pierna">Pierna</option>
+            <option value="Hombro">Hombro</option>
+            <option value="Brazo">Brazo</option>
+            <option value="Core">Core</option>
+          </select>
+          <label class="field__label" for="gym-new-image">Imagen o icono de referencia (opcional)</label>
+          <input id="gym-new-image" class="field__input" type="file" accept="image/*" />
+          <section class="card__actions">
+            <button type="submit" class="btn btn--primary">Crear y añadir</button>
+            <button type="button" id="gym-modal-close" class="btn btn--ghost">Cerrar</button>
+          </section>
+        </form>
+        <p id="gym-modal-message" class="message"></p>
+      </article>
+    </aside>
+
+    <!-- Aviso breve de confirmación -->
+    <aside id="toast" class="toast" role="status" aria-live="polite"></aside>
 
   </div>
 

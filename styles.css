@@ -18,6 +18,7 @@
   --btn-active-bg: #3A3C40;
   --btn-active-fg: #FFFFFF;
   --btn-primary-hover: #55575C;
+  --on-section: #FFFFFF;
   --btn-ghost-border: #D6D4CF;
   --placeholder: #A5A8AD;
 
@@ -25,6 +26,16 @@
   --chart-text: #6B6F76;
   --chart-grid: #ECEAE6;
   --chart-legend: #2B2D31;
+
+  /* Dinero: verde menta (positivo) y rojo suave (negativo) */
+  --money-pos: #2F9E7C;
+  --money-neg: #D2584B;
+
+  /* Colores de las categorías en el gráfico de anillo */
+  --cat-ingresos: #5CC4A3;
+  --cat-gastos: #DB6F62;
+  --cat-prestamos: #CBA85A;
+  --cat-ahorros: #7F93C9;
 
   color-scheme: light;
 
@@ -100,12 +111,20 @@
   --btn-active-bg: #E3E4E7;
   --btn-active-fg: #1B1C1F;
   --btn-primary-hover: #C9CACE;
+  --on-section: #1B1C1F;
   --btn-ghost-border: #43464D;
   --placeholder: #6B6F76;
 
   --chart-text: #A9AEB7;
   --chart-grid: #34373D;
   --chart-legend: #E8E9EC;
+
+  --money-pos: #6FD1AE;
+  --money-neg: #EE8F82;
+  --cat-ingresos: #6FD1AE;
+  --cat-gastos: #E88A7C;
+  --cat-prestamos: #D9B96A;
+  --cat-ahorros: #9BAEE0;
 
   /* Paleta neutra por defecto (login) */
   --section: #B5AB9C; --section-2: #8F877A; --section-ink: #D3CBBE;
@@ -584,7 +603,7 @@ svg {
 .matrix th,
 .matrix td { border: 1px solid var(--border); padding: 4px 6px; text-align: center; min-width: 30px; }
 .matrix__head { background: var(--section-soft); color: var(--section-ink); font-weight: 600; }
-.matrix__head--active { background: var(--section); color: #FFFFFF; }
+.matrix__head--active { background: var(--section); color: var(--on-section); }
 .matrix__day {
   width: 100%;
   background: none;
@@ -621,24 +640,91 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
   background: var(--surface);
 }
 
-/* ═══════════════ FINANZAS ═══════════════ */
+/* ═══════════════ FINANZAS: CUADRÍCULA DE 5 TARJETAS ═══════════════ */
+.finance-board {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.finance-board .card { margin-bottom: 0; }
+.finance-board__third { grid-column: span 2; }
+.finance-board__half { grid-column: span 3; }
+
+/* Signo del dinero */
+.money--pos,
+.stat__value.money--pos,
+.metric__value.money--pos { color: var(--money-pos); }
+.money--neg,
+.stat__value.money--neg,
+.metric__value.money--neg { color: var(--money-neg); }
+.metric__value--money { font-size: 1.35rem; }
+
+/* Tarjeta 1: movimientos */
+.movements { flex: 1; max-height: 340px; overflow-y: auto; }
 .movement {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
   font-size: 0.9rem;
 }
 .movement:last-child { border-bottom: none; }
-.movement__main { display: flex; flex-direction: column; gap: 2px; }
+.movement__remove {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
+.movement__remove:hover { color: var(--money-neg); opacity: 1; }
+.movement__main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .movement__cat { font-weight: 500; }
-.movement__meta { color: var(--text-muted); font-size: 0.8rem; }
+.movement__meta { color: var(--text-muted); font-size: 0.8rem; word-break: break-word; }
 .movement__side { display: flex; align-items: center; gap: 10px; }
-.movement__amount { font-family: var(--font-title); font-size: 1.05rem; color: var(--section-ink); white-space: nowrap; }
-.movement__link { color: var(--text-muted); font-size: 0.8rem; text-decoration: underline; cursor: pointer; }
+.movement__amount { font-family: var(--font-title); font-size: 1.05rem; white-space: nowrap; }
+.movement__link { color: var(--text-muted); font-size: 0.8rem; text-decoration: underline; cursor: pointer; white-space: nowrap; }
 .movement__link:hover { color: var(--text); }
+
+/* Tarjeta 2: anillo + leyenda */
+.chart-box--donut { height: 250px; }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.legend__item { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); }
+.legend__dot { width: 10px; height: 10px; border-radius: 50%; }
+.legend__dot--ingresos { background: var(--cat-ingresos); }
+.legend__dot--gastos { background: var(--cat-gastos); }
+.legend__dot--prestamos { background: var(--cat-prestamos); }
+.legend__dot--ahorros { background: var(--cat-ahorros); }
+
+/* Tarjeta 5: detalle por estadística */
+.detail__filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.detail__field { min-width: 0; }
+.detail__field .field__label { margin-top: 0; }
+.detail__total { font-family: var(--font-title); font-size: 2.2rem; margin: var(--space-3) 0 0; line-height: 1.1; }
+.detail__subtitle { margin: 4px 0 var(--space-2); color: var(--text-muted); font-size: 0.85rem; }
+.detail__list { flex: 1; max-height: 220px; overflow-y: auto; }
+.detail__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.detail__row:last-child { border-bottom: none; }
+.detail__amount { font-weight: 600; white-space: nowrap; }
+.detail__count { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: 0.8rem; }
+
+.field__hint { margin: 4px 0 0; font-size: 0.75rem; color: var(--text-muted); }
 
 /* Modal */
 .modal {
@@ -664,6 +750,280 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
   overflow-y: auto;
 }
 .modal__title { font-family: var(--font-title); font-size: 1.2rem; color: var(--section-ink); margin: 0 0 var(--space-3); }
+
+/* ═══════════════ GYM TRACKER ═══════════════ */
+.gym-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.gym-head__desc { margin: 0; }
+.gym-head .btn--small { margin: 0; }
+
+/* Rejilla de 50 columnas: 68% / 32%, ancho completo y 50% / 50% */
+.gym-board {
+  display: grid;
+  grid-template-columns: repeat(50, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.gym-board .card { margin-bottom: 0; }
+.gym-board__plan { grid-column: span 34; }
+.gym-board__side { grid-column: span 16; }
+.gym-board__full { grid-column: 1 / -1; }
+.gym-board__half { grid-column: span 25; }
+
+.card__header--top { align-items: flex-start; }
+.card__text { margin: 2px 0 0; color: var(--text-muted); font-size: 0.85rem; }
+
+/* Selector de días */
+.daybar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-3); }
+.daybar__btn {
+  position: relative;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.daybar__btn:hover { background: var(--section-soft); border-color: var(--section); }
+.daybar__btn--today { border-color: var(--text-muted); font-weight: 600; }
+.daybar__btn--has::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--section);
+}
+.daybar__btn--active,
+.daybar__btn--active:hover { background: var(--section); border-color: var(--section); color: var(--on-section); }
+.daybar__btn--active::after { background: var(--on-section); }
+
+/* Tablas */
+.table-wrap { overflow-x: auto; }
+.gym-table { border-collapse: collapse; width: 100%; min-width: max-content; font-size: 0.85rem; }
+.gym-table th {
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  color: var(--section-ink);
+  background: var(--section-soft);
+  border-bottom: 1px solid var(--section-border);
+  white-space: nowrap;
+}
+.gym-table td { padding: 8px; text-align: center; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.gym-table__left { text-align: left; }
+.gym-table__sub { display: block; font-weight: 400; letter-spacing: 0; color: var(--text-muted); }
+.gym-table__empty { padding: var(--space-4) var(--space-2); color: var(--text-muted); text-align: center; }
+.gym-table--compact td, .gym-table--compact th { padding: 6px; }
+
+.gym-ex { display: flex; align-items: center; gap: 8px; text-align: left; min-width: 150px; font-weight: 500; }
+.thumb { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex-shrink: 0; }
+.thumb--small { width: 28px; height: 28px; border-radius: 6px; }
+.group-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  color: var(--section-ink);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+/* Series: peso arriba, repeticiones abajo */
+.serie { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.serie__kg {
+  width: 62px;
+  padding: 5px 6px;
+  text-align: center;
+  background: var(--surface-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  outline: none;
+}
+.serie__kg:focus { border-color: var(--section); }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.stepper__btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--btn-rest-bg);
+  color: var(--btn-hover-fg);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.stepper__btn:hover { background: var(--btn-hover-bg); }
+.stepper__value { min-width: 22px; text-align: center; font-weight: 600; font-size: 0.85rem; }
+
+/* Feeling */
+.feeling-select {
+  width: 58px;
+  padding: 5px 4px;
+  text-align: center;
+  background: var(--surface-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+.feeling-select--up { color: var(--money-pos); border-color: var(--money-pos); }
+.feeling-select--flat { color: var(--text-muted); }
+.feeling-select--down { color: var(--money-neg); border-color: var(--money-neg); }
+.feeling--up { color: var(--money-pos); }
+.feeling--flat { color: var(--text-muted); }
+.feeling--down { color: var(--money-neg); }
+
+.gym-obs {
+  width: 150px;
+  padding: 5px 8px;
+  background: var(--surface-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+}
+.gym-obs:focus { border-color: var(--section); }
+
+.gym-table__remove { background: none; border: none; color: var(--text-muted); cursor: pointer; opacity: 0.6; }
+.gym-table__remove:hover { color: var(--money-neg); opacity: 1; }
+
+.gym-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.gym-actions__dirty { color: var(--section-ink); font-size: 0.8rem; }
+
+/* Historial (columna derecha) */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-2); }
+.chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  color: var(--section-ink);
+  font-size: 0.75rem;
+}
+.history { flex: 1; max-height: 520px; overflow-y: auto; }
+.history__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px;
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--section-border);
+  border-radius: var(--radius-sm);
+}
+.history__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.history__name { font-weight: 700; }
+.history__meta { color: var(--text-muted); font-size: 0.75rem; }
+.history__series { font-size: 0.8rem; word-break: break-word; }
+.history__status { font-size: 0.8rem; font-weight: 600; }
+
+/* Cardio */
+.inline-form { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.inline-form__field { flex: 1; min-width: 140px; }
+.inline-form__field .field__label { margin-top: 0; }
+.cardio-list { margin-top: var(--space-2); font-size: 0.85rem; }
+.cardio-item { display: flex; align-items: center; gap: var(--space-2); padding: 4px 0; color: var(--text-muted); }
+.cardio-item__speed { color: var(--section-ink); font-weight: 600; }
+
+/* IMC */
+.imc { display: grid; grid-template-columns: minmax(150px, 0.8fr) 1.5fr; gap: var(--space-3); }
+.imc__form .btn--block { margin-top: var(--space-2); }
+.imc__results { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); align-content: start; }
+.result {
+  padding: var(--space-2);
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  border-radius: var(--radius-sm);
+}
+.result__label { margin: 0 0 4px; font-size: 0.72rem; color: var(--text-muted); }
+.result__value { margin: 0; font-family: var(--font-title); font-size: 1.3rem; color: var(--section-ink); line-height: 1.2; }
+.result__hint { margin: 4px 0 0; font-size: 0.7rem; color: var(--text-muted); }
+
+.bmi-bar { position: relative; display: flex; height: 8px; margin: 10px 0 8px; border-radius: 999px; overflow: hidden; }
+.bmi-bar__seg--low { flex: 17.5; background: var(--cat-ahorros); }
+.bmi-bar__seg--ok { flex: 32.5; background: var(--money-pos); }
+.bmi-bar__seg--high { flex: 50; background: var(--cat-prestamos); }
+.bmi-bar__marker {
+  position: absolute;
+  top: -2px;
+  width: 4px;
+  height: 12px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.badge {
+  display: inline-block;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.badge--low { color: var(--cat-ahorros); border-color: var(--cat-ahorros); }
+.badge--ok { color: var(--money-pos); border-color: var(--money-pos); }
+.badge--high { color: var(--cat-prestamos); border-color: var(--cat-prestamos); }
+
+.progress-select { display: flex; flex-direction: column; gap: 2px; min-width: 170px; }
+
+/* Ventana de ejercicios */
+.modal__box--wide { max-width: 460px; }
+.modal__subtitle { margin: var(--space-3) 0 var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: 0.9rem; color: var(--section-ink); }
+.picker { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; margin-top: var(--space-2); }
+.picker__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.picker__item:hover { background: var(--section-soft); border-color: var(--section); }
+.picker__name { flex: 1; }
+
+/* Aviso breve de confirmación */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translate(-50%, 20px);
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  border-radius: var(--radius-sm);
+  background: var(--btn-active-bg);
+  color: var(--btn-active-fg);
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 80;
+}
+.toast--visible { opacity: 1; transform: translate(-50%, 0); }
 
 /* ═══════════════ CALENDARIO ═══════════════ */
 .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
@@ -692,8 +1052,20 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 }
 
 /* ═══════════════ RESPONSIVE (MÓVIL) ═══════════════ */
+@media (max-width: 1100px) {
+  .gym-board { grid-template-columns: 1fr; }
+  .gym-board__plan,
+  .gym-board__side,
+  .gym-board__full,
+  .gym-board__half { grid-column: auto; }
+  .imc { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 1000px) {
   .habits-board { grid-template-columns: 1fr; }
+  .finance-board { grid-template-columns: 1fr; }
+  .finance-board__third,
+  .finance-board__half { grid-column: auto; }
 }
 
 @media (max-width: 700px) {

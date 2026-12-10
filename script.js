@@ -9,7 +9,12 @@ let currentUserId = null;
 
 // Gráficos (se guardan para poder destruirlos y redibujarlos)
 let chartMensual = null;
-let chartClase = null;
+let chartDonut = null;
+let chartBars = null;
+let financeData = { year: 0, month: 0, rows: [] };   // movimientos del mes mostrado
+let chartCardio = null;
+let gymState = null;   // datos del gym del usuario (localStorage)
+let gymDay = 1;        // día del mes seleccionado en el Gym tracker
 let lastModel = null;   // último cálculo mensual (para redibujar el gráfico al cambiar de tema)
 
 // Datos fijos del proyecto
@@ -40,7 +45,7 @@ function dateToStr(d) {
 function todayStr() { return dateToStr(new Date()); }
 
 function formatMoney(n) {
-  return n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
+  return (n + 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
 }
 
 // Lee un color de la paleta de una sección (definida en styles.css)
@@ -86,7 +91,8 @@ function applyTheme(theme, redraw) {
   // Las gráficas ya dibujadas guardan sus colores: hay que redibujarlas
   if (redraw && currentUserId) {
     if (lastModel) renderMonthChart(lastModel);
-    loadFinanzas();
+    if (financeData.year) renderFinanzas();
+    if (gymState) renderGymCardio();
   }
 }
 
@@ -183,6 +189,8 @@ $('forgot-form').addEventListener('submit', async (e) => {
 $('logout-btn').addEventListener('click', async () => {
   await client.auth.signOut();
   currentUserId = null;
+  gymState = null;
+  gymDrafts = {};
   appView.hidden = true;
   loginView.hidden = false;
   document.querySelectorAll('.form').forEach(f => f.reset());
@@ -200,6 +208,7 @@ function enterApp(user) {
   activeDay = defaultActiveDay(year, month);
   loadHabitos().then(loadDashboardHabits);
   loadFinanzas();
+  initGym();
 }
 
 // ═══════════════ 4. NAVEGACIÓN ENTRE SECCIONES ═══════════════
@@ -214,7 +223,7 @@ function setView(name) {
   $('location-label').textContent = SECTION_LABELS[name] || '';
 
   // Los gráficos dibujados mientras estaban ocultos necesitan recalcular su tamaño
-  [chartMensual, chartClase].forEach(c => { if (c) c.resize(); });
+  [chartMensual, chartDonut, chartBars, chartCardio].forEach(c => { if (c) c.resize(); });
 
   if (name === 'calendario') renderCalendar();
   $('app-view').querySelector('.content').scrollTop = 0;
@@ -359,7 +368,10 @@ function onPeriodChange() {
   activeDay = defaultActiveDay(year, month);
   clearMessage($('habit-message'));
   clearMessage($('objective-message'));
+  clearMessage($('finance-message'));
   loadHabitos();
+  loadFinanzas();
+  onGymPeriodChange();
 }
 periodMonth.addEventListener('change', onPeriodChange);
 periodYear.addEventListener('change', onPeriodChange);
@@ -850,15 +862,396 @@ async function loadDashboardHabits() {
 }
 
 // ═══════════════ 11. FINANZAS ═══════════════
+const FIN_CATEGORIES = ['Ingresos', 'Gastos', 'Prestamos', 'Ahorros'];
+const FIN_LABELS = { Ingresos: 'Ingresos', Gastos: 'Gastos', Prestamos: 'Préstamos', Ahorros: 'Ahorros' };
+// Convención de signos: Gastos y Ahorros restan; Ingresos y Préstamos suman
+const FIN_SIGN = { Ingresos: 1, Prestamos: 1, Gastos: -1, Ahorros: -1 };
+
+function signedAmount(clase, cantidad) {
+  return FIN_SIGN[clase] * Math.abs(Number(cantidad));
+}
+
+function moneyClass(value) {
+  return value > 0 ? 'money--pos' : value < 0 ? 'money--neg' : '';
+}
+
+// Escribe un importe en un elemento y le aplica el color según su signo
+function setMoney(el, value) {
+  el.textContent = formatMoney(value);
+  el.classList.remove('money--pos', 'money--neg');
+  const cls = moneyClass(value);
+  if (cls) el.classList.add(cls);
+}
+
+// Suma por categoría y balance neto (suma algebraica respetando signos)
+function computeFinance(rows) {
+  const totals = { Ingresos: 0, Gastos: 0, Prestamos: 0, Ahorros: 0 };
+  rows.forEach(r => { totals[r.clase] += r.monto; });
+  const net = FIN_CATEGORIES.reduce((sum, c) => sum + totals[c], 0);
+  return { totals, net };
+}
+
+// ── Carga de datos del mes seleccionado ──
+async function loadFinanzas() {
+  if (!currentUserId) return;
+  const { year, month } = getPeriod();
+  const { first, last } = monthRange(year, month);
+
+  const { data, error } = await client
+    .from('accounting_entries')
+    .select('id, fecha, clase, subclase, cantidad, comentario, imagen_url')
+    .eq('user_id', currentUserId)
+    .gte('fecha', first)
+    .lte('fecha', last)
+    .order('fecha', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  // Si el usuario cambió de mes mientras cargaba, se descarta este resultado
+  const now = getPeriod();
+  if (now.year !== year || now.month !== month) return;
+
+  if (error) showMessage($('finance-message'), 'No se pudieron cargar los movimientos: ' + error.message, 'error');
+
+  financeData = {
+    year,
+    month,
+    rows: (data || []).map(r => ({ ...r, monto: signedAmount(r.clase, r.cantidad) }))
+  };
+  renderFinanzas();
+}
+
+function renderFinanzas() {
+  const { totals, net } = computeFinance(financeData.rows);
+  const periodText = MONTH_NAMES[financeData.month - 1] + ' de ' + financeData.year;
+
+  $('finance-period-label').textContent = 'Movimientos de ' + periodText + ' (cambia el mes en la cabecera).';
+  $('dash-finanzas-title').textContent = 'Finanzas · ' + periodText;
+
+  // Tarjeta 3 y dashboard: totales por categoría
+  setMoney($('fin-ingresos'), totals.Ingresos);
+  setMoney($('fin-gastos'), totals.Gastos);
+  setMoney($('fin-prestamos'), totals.Prestamos);
+  setMoney($('fin-ahorros'), totals.Ahorros);
+  setMoney($('dash-ingresos'), totals.Ingresos);
+  setMoney($('dash-gastos'), totals.Gastos);
+  setMoney($('dash-prestamos'), totals.Prestamos);
+  setMoney($('dash-ahorros'), totals.Ahorros);
+
+  renderMovements();
+  renderDonut(totals, net);
+  renderBars(totals);
+  renderDetail();
+}
+
+// ── Tarjeta 1: lista de movimientos ──
+function renderMovements() {
+  const list = $('movimientos-list');
+  list.innerHTML = '';
+
+  if (financeData.rows.length === 0) {
+    list.appendChild(makeEl('p', 'empty-note', 'No hay movimientos en este mes.'));
+    return;
+  }
+
+  financeData.rows.forEach(r => {
+    const row = makeEl('section', 'movement');
+
+    const remove = makeEl('button', 'movement__remove', '✕');
+    remove.type = 'button';
+    remove.title = 'Eliminar movimiento';
+    remove.setAttribute('aria-label', 'Eliminar movimiento');
+    remove.addEventListener('click', () => removeMovement(r));
+
+    const main = makeEl('section', 'movement__main');
+    main.appendChild(makeEl('span', 'movement__cat', FIN_LABELS[r.clase] + ' — ' + r.subclase));
+    main.appendChild(makeEl('span', 'movement__meta', r.fecha + (r.comentario ? ' · ' + r.comentario : '')));
+
+    const side = makeEl('section', 'movement__side');
+    if (r.imagen_url) {
+      const link = makeEl('span', 'movement__link', 'Ver imagen');
+      link.addEventListener('click', async () => {
+        const { data, error } = await client.storage.from('recibos').createSignedUrl(r.imagen_url, 60);
+        if (!error && data) window.open(data.signedUrl, '_blank');
+      });
+      side.appendChild(link);
+    }
+    const amount = makeEl('span', 'movement__amount ' + moneyClass(r.monto), formatMoney(r.monto));
+    side.appendChild(amount);
+
+    row.append(remove, main, side);
+    list.appendChild(row);
+  });
+}
+
+async function removeMovement(row) {
+  if (!confirm('¿Eliminar este movimiento (' + FIN_LABELS[row.clase] + ' — ' + row.subclase + ')?')) return;
+
+  // Actualización inmediata de lista, gráficos y totales
+  financeData.rows = financeData.rows.filter(r => r.id !== row.id);
+  renderFinanzas();
+
+  const { error } = await client.from('accounting_entries').delete().eq('id', row.id);
+  if (error) {
+    showMessage($('finance-message'), 'No se pudo eliminar: ' + error.message, 'error');
+    await loadFinanzas();
+    return;
+  }
+  clearMessage($('finance-message'));
+  if (row.imagen_url) await client.storage.from('recibos').remove([row.imagen_url]);
+}
+
+// ── Descarga CSV (se abre directamente en Excel) ──
+function downloadMovements() {
+  const rows = financeData.rows;
+  const msg = $('finance-message');
+  if (rows.length === 0) {
+    showMessage(msg, 'No hay movimientos este mes para descargar.', 'error');
+    return;
+  }
+  clearMessage(msg);
+
+  // Los textos que empiezan por = + - @ se neutralizan para que Excel no los trate como fórmula
+  const text = (v) => {
+    let t = String(v === null || v === undefined ? '' : v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
+  const number = (n) => '"' + n.toFixed(2).replace('.', ',') + '"';
+
+  const lines = [['Fecha', 'Categoría', 'Subtipo', 'Monto', 'Nota', 'Imagen'].map(text).join(';')];
+  rows.forEach(r => {
+    lines.push([
+      text(r.fecha),
+      text(FIN_LABELS[r.clase]),
+      text(r.subclase),
+      number(r.monto),
+      text(r.comentario),
+      text(r.imagen_url ? 'Sí' : 'No')
+    ].join(';'));
+  });
+
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'movimientos_' + financeData.year + '-' + String(financeData.month).padStart(2, '0') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+$('download-btn').addEventListener('click', downloadMovements);
+
+// ── Tarjeta 2: anillo de distribución (pesos sobre valores absolutos) ──
+function renderDonut(totals, net) {
+  const absValues = FIN_CATEGORIES.map(c => Math.abs(totals[c]));
+  const empty = absValues.every(v => v === 0);
+  const colors = ['--cat-ingresos', '--cat-gastos', '--cat-prestamos', '--cat-ahorros'].map(cssVar);
+
+  // Texto en el centro del anillo: "Total" y el balance neto con su color
+  const centerText = {
+    id: 'centerText',
+    afterDraw(chart) {
+      const area = chart.chartArea;
+      const x = (area.left + area.right) / 2;
+      const y = (area.top + area.bottom) / 2;
+      const inner = Math.min(area.right - area.left, area.bottom - area.top) * 0.68;
+      const valueText = formatMoney(net);
+      const size = Math.max(12, Math.min(22, Math.floor((inner * 0.85) / (valueText.length * 0.58))));
+      const ctx = chart.ctx;
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = cssVar('--text-muted');
+      ctx.font = '500 12px Inter, sans-serif';
+      ctx.fillText('Total', x, y - size * 0.8);
+      ctx.fillStyle = net > 0 ? cssVar('--money-pos') : net < 0 ? cssVar('--money-neg') : cssVar('--text');
+      ctx.font = '600 ' + size + 'px Fraunces, Georgia, serif';
+      ctx.fillText(valueText, x, y + size * 0.45);
+      ctx.restore();
+    }
+  };
+
+  if (chartDonut) chartDonut.destroy();
+  chartDonut = new Chart($('chart-donut'), {
+    type: 'doughnut',
+    data: {
+      labels: FIN_CATEGORIES.map(c => FIN_LABELS[c]),
+      datasets: [{
+        data: empty ? [1] : absValues,
+        backgroundColor: empty ? [cssVar('--border')] : colors,
+        borderColor: cssVar('--surface'),
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      cutout: '68%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          enabled: !empty,
+          callbacks: {
+            label: (ctx) => FIN_LABELS[FIN_CATEGORIES[ctx.dataIndex]] + ': ' + formatMoney(totals[FIN_CATEGORIES[ctx.dataIndex]])
+          }
+        }
+      }
+    },
+    plugins: [centerText]
+  });
+}
+
+// ── Tarjeta 4: barras verticales con la línea base en 0 en el centro ──
+const barLabelsPlugin = {
+  id: 'barLabels',
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    const values = chart.data.datasets[0].data;
+    ctx.save();
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    chart.getDatasetMeta(0).data.forEach((bar, i) => {
+      const v = values[i];
+      const label = (v > 0 ? '+' : '') + formatMoney(v);
+      ctx.fillStyle = v < 0 ? cssVar('--money-neg') : v > 0 ? cssVar('--money-pos') : cssVar('--chart-text');
+      if (v < 0) {                       // negativas: valor debajo de la barra
+        ctx.textBaseline = 'top';
+        ctx.fillText(label, bar.x, bar.y + 6);
+      } else {                           // positivas: valor encima de la barra
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(label, bar.x, bar.y - 6);
+      }
+    });
+    ctx.restore();
+  }
+};
+
+// Redondea hacia arriba a un número "bonito" para que el 0 quede justo en el centro del eje
+function niceLimit(raw) {
+  const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+  return Math.ceil(raw / magnitude) * magnitude;
+}
+
+function renderBars(totals) {
+  const values = FIN_CATEGORIES.map(c => totals[c]);
+  const maxAbs = Math.max(1, ...values.map(Math.abs));
+  const limit = niceLimit(maxAbs * 1.4);   // margen para las etiquetas de valor
+  const chartText = cssVar('--chart-text');
+
+  if (chartBars) chartBars.destroy();
+  chartBars = new Chart($('chart-bars'), {
+    type: 'bar',
+    data: {
+      labels: FIN_CATEGORIES.map(c => FIN_LABELS[c]),
+      datasets: [{
+        label: 'Total',
+        data: values,
+        backgroundColor: values.map(v => v < 0 ? cssVar('--money-neg') : cssVar('--money-pos')),
+        borderRadius: 4,
+        maxBarThickness: 64
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      scales: {
+        y: {
+          min: -limit,
+          max: limit,
+          ticks: {
+            color: chartText,
+            callback: v => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('es-MX', { maximumFractionDigits: 0 })
+          },
+          grid: {
+            color: ctx => ctx.tick.value === 0 ? chartText : cssVar('--chart-grid'),
+            lineWidth: ctx => ctx.tick.value === 0 ? 2 : 1
+          }
+        },
+        x: { ticks: { color: chartText }, grid: { display: false } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => formatMoney(ctx.parsed.y) } }
+      }
+    },
+    plugins: [barLabelsPlugin]
+  });
+}
+
+// ── Tarjeta 5: detalle por estadística y subtipo ──
+function renderDetail() {
+  const clase = $('detail-clase').value;
+  const classRows = financeData.rows.filter(r => r.clase === clase);
+
+  // Subtipos únicos registrados en esa categoría durante el mes
+  const subtipos = [...new Set(classRows.map(r => r.subclase))].sort((a, b) => a.localeCompare(b, 'es'));
+  const select = $('detail-subtipo');
+  const previous = select.value;
+
+  select.innerHTML = '';
+  ['Todos', ...subtipos].forEach(name => {
+    const opt = makeEl('option', '', name);
+    opt.value = name;
+    select.appendChild(opt);
+  });
+  select.value = subtipos.includes(previous) ? previous : 'Todos';
+
+  // Si "Todos": suma toda la categoría; si no: solo ese subtipo
+  const filtered = select.value === 'Todos' ? classRows : classRows.filter(r => r.subclase === select.value);
+  const total = filtered.reduce((sum, r) => sum + r.monto, 0);
+
+  setMoney($('detail-total'), total);
+  $('detail-subtitle').textContent = 'Total ' + FIN_LABELS[clase] + ' Seleccionados';
+
+  // Desglose por subtipo
+  const bySubtype = new Map();
+  filtered.forEach(r => bySubtype.set(r.subclase, (bySubtype.get(r.subclase) || 0) + r.monto));
+
+  const breakdown = $('detail-breakdown');
+  breakdown.innerHTML = '';
+  if (bySubtype.size === 0) {
+    breakdown.appendChild(makeEl('p', 'empty-note', 'Sin movimientos en esta selección.'));
+  }
+  [...bySubtype.entries()].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).forEach(([name, amount]) => {
+    const row = makeEl('section', 'detail__row');
+    row.appendChild(makeEl('span', 'detail__name', name));
+    row.appendChild(makeEl('span', 'detail__amount ' + moneyClass(amount), formatMoney(amount)));
+    breakdown.appendChild(row);
+  });
+
+  const n = filtered.length;
+  $('detail-count').textContent = n + (n === 1 ? ' movimiento registrado' : ' movimientos registrados');
+}
+
+$('detail-clase').addEventListener('change', () => {
+  $('detail-subtipo').value = 'Todos';
+  renderDetail();
+});
+$('detail-subtipo').addEventListener('change', renderDetail);
+
+// ── Formulario de nuevo movimiento ──
 const modalOverlay = $('modal-overlay');
 const modalForm = $('modal-form');
 const modalClase = $('modal-clase');
 const modalSubclase = $('modal-subclase');
 const modalMessage = $('modal-message');
 
+// Fecha por defecto: hoy si está dentro del mes mostrado; si no, el día 1 de ese mes
+function defaultMovementDate() {
+  const { year, month } = getPeriod();
+  const { first, last } = monthRange(year, month);
+  const today = todayStr();
+  return (today >= first && today <= last) ? today : first;
+}
+
 $('open-modal-btn').addEventListener('click', () => {
   modalForm.reset();
-  modalSubclase.innerHTML = '<option value="" disabled selected>Selecciona una clase primero</option>';
+  modalSubclase.innerHTML = '<option value="" disabled selected>Selecciona una categoría primero</option>';
+  $('modal-fecha').value = defaultMovementDate();
   clearMessage(modalMessage);
   modalOverlay.classList.add('modal--active');
 });
@@ -868,26 +1261,25 @@ modalOverlay.addEventListener('click', (e) => {
   if (e.target === modalOverlay) modalOverlay.classList.remove('modal--active');
 });
 
-// Las subclases dependen de la clase elegida
+// Los subtipos dependen de la categoría elegida
 modalClase.addEventListener('change', () => {
-  modalSubclase.innerHTML = '<option value="" disabled selected>Selecciona una subclase</option>';
-  (SUBCLASES[modalClase.value] || []).forEach(s => {
-    const opt = makeEl('option', '', s);
-    opt.value = s;
+  modalSubclase.innerHTML = '<option value="" disabled selected>Selecciona un subtipo</option>';
+  (SUBCLASES[modalClase.value] || []).forEach(name => {
+    const opt = makeEl('option', '', name);
+    opt.value = name;
     modalSubclase.appendChild(opt);
   });
 });
 
-// Guardar movimiento (con imagen opcional)
 modalForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = modalForm.querySelector('button[type="submit"]');
   btn.disabled = true;
   clearMessage(modalMessage);
 
+  // Imagen opcional: se sube a Storage dentro de la carpeta del usuario
   let imagenPath = null;
   const file = $('modal-imagen').files[0];
-
   if (file) {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const path = currentUserId + '/' + Date.now() + '_' + safeName;
@@ -900,11 +1292,13 @@ modalForm.addEventListener('submit', async (e) => {
     imagenPath = path;
   }
 
+  const fecha = $('modal-fecha').value;
   const { error } = await client.from('accounting_entries').insert({
     user_id: currentUserId,
+    fecha,
     clase: modalClase.value,
     subclase: modalSubclase.value,
-    cantidad: parseFloat($('modal-cantidad').value),
+    cantidad: signedAmount(modalClase.value, $('modal-cantidad').value),   // signo según la categoría
     comentario: $('modal-comentario').value.trim() || null,
     imagen_url: imagenPath
   });
@@ -916,87 +1310,952 @@ modalForm.addEventListener('submit', async (e) => {
   }
 
   modalOverlay.classList.remove('modal--active');
+
+  // Si la fecha cae en otro mes, se avisa de dónde quedó guardado
+  const { first, last } = monthRange(getPeriod().year, getPeriod().month);
+  if (fecha < first || fecha > last) {
+    const d = new Date(fecha + 'T00:00:00');
+    showMessage($('finance-message'), 'Guardado en ' + MONTH_NAMES[d.getMonth()] + ' de ' + d.getFullYear() + '. Cambia el mes en la cabecera para verlo.', 'success');
+  } else {
+    clearMessage($('finance-message'));
+  }
   await loadFinanzas();
 });
 
-async function loadFinanzas() {
-  const { data: entries } = await client
-    .from('accounting_entries')
-    .select('id, fecha, clase, subclase, cantidad, comentario, imagen_url')
-    .eq('user_id', currentUserId)
-    .order('fecha', { ascending: false })
-    .order('created_at', { ascending: false });
+// ═══════════════ 11b. GYM TRACKER ═══════════════
+// Persistencia: localStorage, en una clave propia para cada usuario ("lifestyle.gym.<id>")
+const GYM_GROUPS = ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Brazo', 'Core'];
+const SERIES_COUNT = 4;
 
-  const rows = entries || [];
+// Icono de cada grupo muscular (se usa como miniatura cuando el ejercicio no tiene imagen propia)
+const GROUP_STYLE = {
+  Pecho:   { color: '#D08068', path: 'M4 12h16M7 8v8M17 8v8M2.5 10v4M21.5 10v4' },
+  Espalda: { color: '#6B7BB5', path: 'M12 4v10M8 10l4 4 4-4M6 19h12' },
+  Pierna:  { color: '#3E9C7A', path: 'M4 19h4v-4h4v-4h4V7h4' },
+  Hombro:  { color: '#CBA85A', path: 'M12 19V8M8 12l4-4 4 4M5 5h14' },
+  Brazo:   { color: '#9187BC', path: 'M6 18c0-6 4-10 12-10M18 8v5' },
+  Core:    { color: '#7FA88F', path: 'M12 4l7 8-7 8-7-8z' }
+};
 
-  // Totales por clase
-  const totales = { Ahorros: 0, Gastos: 0, Ingresos: 0, Prestamos: 0 };
-  rows.forEach(r => { totales[r.clase] = (totales[r.clase] || 0) + Number(r.cantidad); });
+function groupIcon(grupo) {
+  const g = GROUP_STYLE[grupo] || GROUP_STYLE.Core;
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>" +
+    "<rect width='24' height='24' rx='5' fill='" + g.color + "' fill-opacity='0.2'/>" +
+    "<path d='" + g.path + "' fill='none' stroke='" + g.color + "' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
 
-  setText(['stat-ahorros', 'dash-ahorros'], formatMoney(totales.Ahorros));
-  setText(['stat-gastos', 'dash-gastos'], formatMoney(totales.Gastos));
-  setText(['stat-ingresos', 'dash-ingresos'], formatMoney(totales.Ingresos));
-  setText(['stat-prestamos', 'dash-prestamos'], formatMoney(totales.Prestamos));
+// Base de datos de ejercicios predefinidos
+const GYM_CATALOG = [
+  { id: 'press-banca', nombre: 'Press de banca', grupo: 'Pecho' },
+  { id: 'press-inclinado', nombre: 'Press inclinado con mancuernas', grupo: 'Pecho' },
+  { id: 'aperturas', nombre: 'Aperturas con mancuernas', grupo: 'Pecho' },
+  { id: 'fondos', nombre: 'Fondos en paralelas', grupo: 'Pecho' },
+  { id: 'cruces-polea', nombre: 'Cruces en polea', grupo: 'Pecho' },
+  { id: 'dominadas', nombre: 'Dominadas', grupo: 'Espalda' },
+  { id: 'remo-barra', nombre: 'Remo con barra', grupo: 'Espalda' },
+  { id: 'jalon-pecho', nombre: 'Jalón al pecho', grupo: 'Espalda' },
+  { id: 'remo-polea', nombre: 'Remo en polea baja', grupo: 'Espalda' },
+  { id: 'peso-muerto', nombre: 'Peso muerto', grupo: 'Espalda' },
+  { id: 'sentadilla', nombre: 'Sentadilla', grupo: 'Pierna' },
+  { id: 'prensa', nombre: 'Prensa de piernas', grupo: 'Pierna' },
+  { id: 'peso-muerto-rumano', nombre: 'Peso muerto rumano', grupo: 'Pierna' },
+  { id: 'zancadas', nombre: 'Zancadas', grupo: 'Pierna' },
+  { id: 'curl-femoral', nombre: 'Curl femoral', grupo: 'Pierna' },
+  { id: 'elevacion-gemelos', nombre: 'Elevación de gemelos', grupo: 'Pierna' },
+  { id: 'press-militar', nombre: 'Press militar', grupo: 'Hombro' },
+  { id: 'elevaciones-laterales', nombre: 'Elevaciones laterales', grupo: 'Hombro' },
+  { id: 'pajaros', nombre: 'Pájaros', grupo: 'Hombro' },
+  { id: 'face-pull', nombre: 'Face pull', grupo: 'Hombro' },
+  { id: 'curl-barra', nombre: 'Curl con barra', grupo: 'Brazo' },
+  { id: 'curl-martillo', nombre: 'Curl martillo', grupo: 'Brazo' },
+  { id: 'extension-triceps', nombre: 'Extensión de tríceps en polea', grupo: 'Brazo' },
+  { id: 'press-frances', nombre: 'Press francés', grupo: 'Brazo' },
+  { id: 'plancha', nombre: 'Plancha', grupo: 'Core' },
+  { id: 'crunch', nombre: 'Crunch abdominal', grupo: 'Core' },
+  { id: 'elevacion-piernas', nombre: 'Elevación de piernas', grupo: 'Core' },
+  { id: 'rueda-abdominal', nombre: 'Rueda abdominal', grupo: 'Core' }
+];
 
-  if (chartClase) chartClase.destroy();
-  const finColor = sectionColor('finanzas', '--section');
-  const finColor2 = sectionColor('finanzas', '--section-2');
+let gymDrafts = {};          // fecha → filas en edición (aún sin guardar)
+let gymDirty = new Set();    // fechas con cambios sin guardar
+let gymProgressEx = null;    // ejercicio elegido en "Progreso por ejercicio"
 
-  chartClase = new Chart($('chart-clase'), {
-    type: 'line',
-    data: {
-      labels: ['Ahorros', 'Gastos', 'Ingresos', 'Prestamos'],
-      datasets: [{
-        label: 'Total',
-        data: [totales.Ahorros, totales.Gastos, totales.Ingresos, totales.Prestamos],
-        borderColor: finColor,
-        backgroundColor: finColor + '26',
-        pointBackgroundColor: finColor2,
-        pointBorderColor: finColor,
-        pointRadius: 5,
-        tension: 0.25,
-        fill: true
-      }]
-    },
-    options: {
-      scales: {
-        y: { ticks: { color: cssVar('--chart-text') }, grid: { color: cssVar('--chart-grid') } },
-        x: { ticks: { color: cssVar('--chart-text') }, grid: { display: false } }
-      },
-      plugins: { legend: { display: false } }
+// ── Utilidades ──
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+function fmtDMY(fecha) {
+  const [y, m, d] = fecha.split('-');
+  return d + '/' + m + '/' + y;
+}
+
+function gymFecha() {
+  const { year, month } = getPeriod();
+  return dateToStr(new Date(year, month - 1, gymDay));
+}
+
+function cloneRows(rows) { return JSON.parse(JSON.stringify(rows)); }
+
+let toastTimer = null;
+function showToast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('toast--visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('toast--visible'), 2600);
+}
+
+function allExercises() { return [...GYM_CATALOG, ...gymState.customExercises]; }
+function getExercise(id) {
+  return allExercises().find(e => e.id === id) || { id, nombre: 'Ejercicio eliminado', grupo: 'Core' };
+}
+function exerciseImg(ex) { return ex.img || groupIcon(ex.grupo); }
+
+function makeThumb(ex, small) {
+  const img = makeEl('img', 'thumb' + (small ? ' thumb--small' : ''));
+  img.src = exerciseImg(ex);
+  img.alt = ex.nombre;
+  img.loading = 'lazy';
+  return img;
+}
+
+// ── Guardado / carga (localStorage por usuario) ──
+function gymStorageKey() { return 'lifestyle.gym.' + currentUserId; }
+
+function saveGym() {
+  try {
+    localStorage.setItem(gymStorageKey(), JSON.stringify(gymState));
+    return true;
+  } catch (e) {
+    showToast('No se pudo guardar en este navegador (almacenamiento lleno o bloqueado).');
+    return false;
+  }
+}
+
+function loadGym() {
+  let parsed = null;
+  try { parsed = JSON.parse(localStorage.getItem(gymStorageKey())); } catch (e) { parsed = null; }
+  if (parsed && parsed.version === 1) {
+    gymState = parsed;
+  } else {
+    gymState = buildSeed();
+    saveGym();
+  }
+}
+
+// Datos de ejemplo realistas (se generan respecto a hoy, para que la vista luzca completa)
+function buildSeed() {
+  const state = {
+    version: 1,
+    sample: true,
+    customExercises: [],
+    sessions: {},
+    cardio: {},
+    imc: { peso: 74, altura: 176, edad: 28, sexo: 'Hombre' }
+  };
+
+  // [ejercicio, kg base, incremento, repeticiones por serie]
+  const routines = [
+    [['press-banca', 60, 2.5, [10, 10, 8, 6]], ['press-inclinado', 22, 1, [12, 10, 10, 8]],
+     ['elevaciones-laterales', 8, 0.5, [15, 12, 12, 10]], ['extension-triceps', 25, 2.5, [12, 12, 10, 10]]],
+    [['dominadas', '—', 0, [8, 8, 6, 5]], ['remo-barra', 50, 2.5, [10, 10, 8, 8]],
+     ['curl-barra', 25, 1.25, [12, 10, 10, 8]], ['face-pull', 20, 2.5, [15, 15, 12, 12]]],
+    [['sentadilla', 80, 5, [10, 8, 8, 6]], ['prensa', 140, 10, [12, 12, 10, 10]],
+     ['peso-muerto-rumano', 70, 2.5, [10, 10, 8, 8]], ['elevacion-gemelos', 60, 5, [15, 15, 12, 12]]]
+  ];
+  const feelings = ['up', 'flat', 'up', 'up', 'down', 'up'];
+  const fmtKg = (n) => String(Math.round(n * 100) / 100);
+
+  const today = new Date();
+  const total = 15;                       // una sesión cada 2 días, de la más antigua a la más reciente
+  const occurrences = [0, 0, 0];
+
+  for (let i = total - 1; i >= 0; i--) {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (1 + i * 2));
+    const fecha = dateToStr(date);
+    const r = (total - 1 - i) % 3;
+    const k = occurrences[r]++;
+
+    state.sessions[fecha] = {
+      rows: routines[r].map(([id, base, step, reps], idx) => {
+        const feeling = feelings[(k + idx) % feelings.length];
+        return {
+          id: uid(),
+          exerciseId: id,
+          series: reps.map((rp, s) => ({
+            kg: base === '—' ? '—' : fmtKg(base + k * step + s * step),
+            reps: Math.max(1, rp - (feeling === 'down' ? 1 : 0))
+          })),
+          feeling,
+          obs: feeling === 'down' ? 'Poco descanso' : (idx === 0 && k % 2 === 0 ? 'Buen ritmo' : '')
+        };
+      })
+    };
+
+    if (i % 3 === 0) {
+      state.cardio[fecha] = [{ id: uid(), km: Math.round((4 + (i % 4) * 0.7) * 10) / 10, min: 30 + (i % 3) * 3 }];
     }
-  });
+  }
+  return state;
+}
 
-  // Lista de movimientos recientes
-  const list = $('movimientos-list');
-  list.innerHTML = '';
+// ── Borradores de la sesión del día seleccionado ──
+function getRows(fecha) {
+  if (!gymDrafts[fecha]) {
+    gymDrafts[fecha] = gymState.sessions[fecha] ? cloneRows(gymState.sessions[fecha].rows) : [];
+  }
+  return gymDrafts[fecha];
+}
+
+function newRow(exerciseId) {
+  return {
+    id: uid(),
+    exerciseId,
+    series: Array.from({ length: SERIES_COUNT }, () => ({ kg: '', reps: 0 })),
+    feeling: 'flat',
+    obs: ''
+  };
+}
+
+function updateDirtyIndicator() {
+  $('gym-dirty').hidden = !gymDirty.has(gymFecha());
+}
+
+function markDirty(fecha) {
+  gymDirty.add(fecha);
+  updateDirtyIndicator();
+}
+
+// "62,5" → "62.5", "-" → "—" (peso corporal), texto no válido → vacío
+function normalizeKg(raw) {
+  const t = String(raw).trim();
+  if (t === '') return '';
+  if (/^[-–—]+$/.test(t)) return '—';
+  const n = parseFloat(t.replace(',', '.'));
+  if (!isFinite(n) || n < 0) return '';
+  return String(Math.round(n * 100) / 100);
+}
+
+// Resumen compacto: 60kg×10 · 65kg×10 (PC = peso corporal)
+function seriesSummary(row) {
+  const parts = row.series
+    .filter(s => s.kg !== '' || s.reps > 0)
+    .map(s => (s.kg === '—' ? 'PC' : s.kg === '' ? '?' : s.kg + 'kg') + '×' + s.reps);
+  return parts.length ? parts.join(' · ') : 'Sin series registradas';
+}
+
+function sessionScore(row) {
+  return row.series.reduce((sum, s) => sum + (s.kg === '—' ? 1 : (parseFloat(s.kg) || 0)) * s.reps, 0);
+}
+
+function previousRow(exerciseId, fecha) {
+  const dates = Object.keys(gymState.sessions).filter(d => d < fecha).sort().reverse();
+  for (const d of dates) {
+    const found = gymState.sessions[d].rows.find(r => r.exerciseId === exerciseId);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Estado que se muestra junto a cada ejercicio
+function statusFor(row, fecha) {
+  if (row.feeling === 'up') {
+    const prev = previousRow(row.exerciseId, fecha);
+    const better = prev && sessionScore(row) > sessionScore(prev);
+    return { arrow: '↑', cls: 'feeling--up', label: better ? 'Excelente' : 'Sólido' };
+  }
+  if (row.feeling === 'down') return { arrow: '↓', cls: 'feeling--down', label: 'Fatiga' };
+  return { arrow: '—', cls: 'feeling--flat', label: 'Estable' };
+}
+
+// ── Pintar todo ──
+function renderGym() {
+  if (!gymState) return;
+  $('gym-clear-sample').hidden = !gymState.sample;
+  renderGymDays();
+  renderGymPlanning();
+  renderGymHistory();
+  renderGymCardio();
+  renderGymCardioList();
+  renderGymImc();
+  renderGymProgress();
+}
+
+// Al cambiar de día solo se repinta lo que depende del día
+function renderGymDay() {
+  renderGymDays();
+  renderGymPlanning();
+  renderGymHistory();
+  renderGymCardioList();
+}
+
+function renderGymDays() {
+  const { year, month } = getPeriod();
+  const { days } = monthRange(year, month);
+  const today = todayStr();
+  const wrap = $('gym-days');
+  wrap.innerHTML = '';
+
+  for (let d = 1; d <= days; d++) {
+    const fecha = dateToStr(new Date(year, month - 1, d));
+    const session = gymState.sessions[fecha];
+    let cls = 'daybar__btn';
+    if (d === gymDay) cls += ' daybar__btn--active';
+    if (session && session.rows.length > 0) cls += ' daybar__btn--has';
+    if (fecha === today) cls += ' daybar__btn--today';
+
+    const btn = makeEl('button', cls, String(d));
+    btn.type = 'button';
+    btn.title = fmtDMY(fecha);
+    btn.addEventListener('click', () => { gymDay = d; renderGymDay(); });
+    wrap.appendChild(btn);
+  }
+}
+
+// Tabla de planificación del día seleccionado
+function renderGymPlanning() {
+  const fecha = gymFecha();
+  const rows = getRows(fecha);
+  const table = $('gym-table');
+  table.innerHTML = '';
+
+  const thead = makeEl('thead');
+  const headRow = makeEl('tr');
+  headRow.appendChild(makeEl('th', '', ''));
+  ['GRUPO', 'EJERCICIO'].forEach(t => headRow.appendChild(makeEl('th', '', t)));
+  for (let s = 1; s <= SERIES_COUNT; s++) {
+    const th = makeEl('th', '', 'SERIE ' + s);
+    th.appendChild(makeEl('span', 'gym-table__sub', '(Kg / Reps)'));
+    headRow.appendChild(th);
+  }
+  ['FEELING', 'OBSERVACIÓN'].forEach(t => headRow.appendChild(makeEl('th', '', t)));
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = makeEl('tbody');
 
   if (rows.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'Todavía no hay movimientos registrados.'));
+    const tr = makeEl('tr');
+    const td = makeEl('td', 'gym-table__empty', 'Sesión vacía para el ' + fmtDMY(fecha) + ': añade ejercicios para planificarla.');
+    td.colSpan = 4 + SERIES_COUNT + 1;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
+  rows.forEach(row => {
+    const ex = getExercise(row.exerciseId);
+    const tr = makeEl('tr');
+
+    // Eliminar
+    const tdRemove = makeEl('td');
+    const remove = makeEl('button', 'gym-table__remove', '✕');
+    remove.type = 'button';
+    remove.title = 'Quitar ejercicio de la sesión';
+    remove.setAttribute('aria-label', 'Quitar ejercicio de la sesión');
+    remove.addEventListener('click', () => {
+      gymDrafts[fecha] = getRows(fecha).filter(r => r.id !== row.id);
+      markDirty(fecha);
+      renderGymPlanning();
+    });
+    tdRemove.appendChild(remove);
+    tr.appendChild(tdRemove);
+
+    // Grupo y ejercicio
+    const tdGroup = makeEl('td');
+    tdGroup.appendChild(makeEl('span', 'group-tag', ex.grupo));
+    tr.appendChild(tdGroup);
+
+    const tdEx = makeEl('td', 'gym-table__left');
+    const exBox = makeEl('section', 'gym-ex');
+    exBox.appendChild(makeThumb(ex, true));
+    exBox.appendChild(makeEl('span', '', ex.nombre));
+    tdEx.appendChild(exBox);
+    tr.appendChild(tdEx);
+
+    // Series: peso (arriba) y repeticiones con - / + (abajo)
+    row.series.forEach((serie, idx) => {
+      const td = makeEl('td');
+      const box = makeEl('section', 'serie');
+
+      const kg = makeEl('input', 'serie__kg');
+      kg.type = 'text';
+      kg.inputMode = 'decimal';
+      kg.placeholder = 'Kg';
+      kg.value = serie.kg;
+      kg.setAttribute('aria-label', 'Peso en kg de la serie ' + (idx + 1));
+      kg.addEventListener('change', () => {
+        serie.kg = normalizeKg(kg.value);
+        kg.value = serie.kg;
+        markDirty(fecha);
+      });
+
+      const stepper = makeEl('section', 'stepper');
+      const minus = makeEl('button', 'stepper__btn', '−');
+      const value = makeEl('span', 'stepper__value', String(serie.reps));
+      const plus = makeEl('button', 'stepper__btn', '+');
+      minus.type = 'button';
+      plus.type = 'button';
+      minus.setAttribute('aria-label', 'Menos repeticiones');
+      plus.setAttribute('aria-label', 'Más repeticiones');
+      minus.addEventListener('click', () => {
+        serie.reps = Math.max(0, serie.reps - 1);
+        value.textContent = String(serie.reps);
+        markDirty(fecha);
+      });
+      plus.addEventListener('click', () => {
+        serie.reps += 1;
+        value.textContent = String(serie.reps);
+        markDirty(fecha);
+      });
+      stepper.append(minus, value, plus);
+
+      box.append(kg, stepper);
+      td.appendChild(box);
+      tr.appendChild(td);
+    });
+
+    // Feeling
+    const tdFeel = makeEl('td');
+    const select = makeEl('select', 'feeling-select feeling-select--' + row.feeling);
+    select.setAttribute('aria-label', 'Feeling del ejercicio');
+    [['up', '↑'], ['flat', '—'], ['down', '↓']].forEach(([val, text]) => {
+      const opt = makeEl('option', '', text);
+      opt.value = val;
+      select.appendChild(opt);
+    });
+    select.value = row.feeling;
+    select.title = 'Verde: buen rendimiento · Gris: neutro · Rojo: fatiga';
+    select.addEventListener('change', () => {
+      row.feeling = select.value;
+      select.className = 'feeling-select feeling-select--' + row.feeling;
+      markDirty(fecha);
+    });
+    tdFeel.appendChild(select);
+    tr.appendChild(tdFeel);
+
+    // Observación
+    const tdObs = makeEl('td');
+    const obs = makeEl('input', 'gym-obs');
+    obs.type = 'text';
+    obs.maxLength = 60;
+    obs.placeholder = 'Nota breve';
+    obs.value = row.obs;
+    obs.setAttribute('aria-label', 'Observación');
+    obs.addEventListener('input', () => { row.obs = obs.value; markDirty(fecha); });
+    tdObs.appendChild(obs);
+    tr.appendChild(tdObs);
+
+    tbody.appendChild(tr);
+  });
+
+  table.appendChild(tbody);
+  updateDirtyIndicator();
+}
+
+// Guardar la sesión del día
+$('gym-save-btn').addEventListener('click', () => {
+  const fecha = gymFecha();
+  const rows = getRows(fecha);
+
+  if (rows.length === 0) {
+    if (!gymState.sessions[fecha]) {
+      showToast('Añade al menos un ejercicio antes de guardar.');
+      return;
+    }
+    delete gymState.sessions[fecha];   // la sesión se vació: se elimina ese día
+  } else {
+    gymState.sessions[fecha] = { rows: cloneRows(rows) };
+  }
+
+  gymDirty.delete(fecha);
+  if (saveGym()) showToast(rows.length === 0 ? 'Sesión eliminada ✓' : 'Sesión del ' + fmtDMY(fecha) + ' guardada ✓');
+  renderGymDays();
+  renderGymHistory();
+  renderGymProgress();
+  updateDirtyIndicator();
+});
+
+// ── Historial de ejercicios (columna derecha) ──
+function renderGymHistory() {
+  const fecha = gymFecha();
+  const saved = gymState.sessions[fecha];
+  const list = $('gym-history');
+  const chips = $('gym-groups');
+  list.innerHTML = '';
+  chips.innerHTML = '';
+
+  let items = [];   // { fecha, row }
+  if (saved && saved.rows.length > 0) {
+    items = saved.rows.map(row => ({ fecha, row }));
+  } else {
+    // Sin sesión guardada ese día: últimos ejercicios registrados del mes mostrado
+    const { year, month } = getPeriod();
+    const { first, last } = monthRange(year, month);
+    const seen = new Set();
+    Object.keys(gymState.sessions)
+      .filter(d => d >= first && d <= last)
+      .sort().reverse()
+      .forEach(d => {
+        gymState.sessions[d].rows.forEach(row => {
+          if (!seen.has(row.exerciseId) && items.length < 12) {
+            seen.add(row.exerciseId);
+            items.push({ fecha: d, row });
+          }
+        });
+      });
+  }
+
+  if (items.length === 0) {
+    list.appendChild(makeEl('p', 'empty-note', 'Todavía no hay entrenamientos guardados en este mes.'));
     return;
   }
 
-  rows.slice(0, 15).forEach(r => {
-    const row = makeEl('section', 'movement');
+  // Distribución muscular: nº de ejercicios por grupo
+  const counts = {};
+  items.forEach(({ row }) => {
+    const g = getExercise(row.exerciseId).grupo;
+    counts[g] = (counts[g] || 0) + 1;
+  });
+  GYM_GROUPS.filter(g => counts[g]).forEach(g => chips.appendChild(makeEl('span', 'chip', g + ' · ' + counts[g])));
 
-    const main = makeEl('section', 'movement__main');
-    main.appendChild(makeEl('span', 'movement__cat', r.clase + ' — ' + r.subclase));
-    main.appendChild(makeEl('span', 'movement__meta', r.fecha + (r.comentario ? ' · ' + r.comentario : '')));
+  items.forEach(({ fecha: itemDate, row }) => {
+    const ex = getExercise(row.exerciseId);
+    const status = statusFor(row, itemDate);
 
-    const side = makeEl('section', 'movement__side');
-    if (r.imagen_url) {
-      const link = makeEl('span', 'movement__link', 'Ver imagen');
-      link.addEventListener('click', async () => {
-        const { data, error } = await client.storage.from('recibos').createSignedUrl(r.imagen_url, 60);
-        if (!error && data) window.open(data.signedUrl, '_blank');
-      });
-      side.appendChild(link);
+    const card = makeEl('section', 'history__item');
+    const main = makeEl('section', 'history__main');
+    main.appendChild(makeEl('span', 'history__name', ex.nombre));
+    main.appendChild(makeEl('span', 'history__meta', 'Última sesión: ' + fmtDMY(itemDate)));
+    main.appendChild(makeEl('span', 'history__series', seriesSummary(row)));
+    main.appendChild(makeEl('span', 'history__status ' + status.cls, status.arrow + ' ' + status.label));
+    card.append(main, makeThumb(ex, false));
+    list.appendChild(card);
+  });
+}
+
+// ── Ventana para elegir / crear ejercicios ──
+const gymModal = $('gym-modal');
+
+function renderPicker() {
+  const group = $('gym-ex-group').value;
+  const list = $('gym-ex-list');
+  list.innerHTML = '';
+
+  allExercises()
+    .filter(e => group === 'Todos' || e.grupo === group)
+    .forEach(ex => {
+      const btn = makeEl('button', 'picker__item');
+      btn.type = 'button';
+      btn.append(makeThumb(ex, true), makeEl('span', 'picker__name', ex.nombre), makeEl('span', 'group-tag', ex.grupo));
+      btn.addEventListener('click', () => addExerciseToDay(ex.id));
+      list.appendChild(btn);
+    });
+}
+
+function closeGymModal() { gymModal.classList.remove('modal--active'); }
+
+$('gym-add-btn').addEventListener('click', () => {
+  $('gym-new-form').reset();
+  clearMessage($('gym-modal-message'));
+  renderPicker();
+  gymModal.classList.add('modal--active');
+});
+$('gym-modal-close').addEventListener('click', closeGymModal);
+gymModal.addEventListener('click', (e) => { if (e.target === gymModal) closeGymModal(); });
+$('gym-ex-group').addEventListener('change', renderPicker);
+
+function addExerciseToDay(exerciseId) {
+  const fecha = gymFecha();
+  const rows = getRows(fecha);
+  if (rows.some(r => r.exerciseId === exerciseId)) {
+    showMessage($('gym-modal-message'), 'Ese ejercicio ya está en la sesión de este día.', 'error');
+    return;
+  }
+  rows.push(newRow(exerciseId));
+  markDirty(fecha);
+  closeGymModal();
+  renderGymPlanning();
+}
+
+// Reduce la imagen a una miniatura cuadrada (para que quepa en localStorage)
+function resizeImageToDataURL(file, size) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const side = Math.min(img.width, img.height);
+      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Imagen no válida')); };
+    img.src = url;
+  });
+}
+
+$('gym-new-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('gym-modal-message');
+  clearMessage(msg);
+
+  const nombre = $('gym-new-name').value.trim();
+  const grupo = $('gym-new-group').value;
+  if (!nombre) return;
+  if (allExercises().some(x => x.nombre.toLowerCase() === nombre.toLowerCase())) {
+    showMessage(msg, 'Ya existe un ejercicio con ese nombre.', 'error');
+    return;
+  }
+
+  const ex = { id: 'custom-' + uid(), nombre, grupo };
+  const file = $('gym-new-image').files[0];
+  if (file) {
+    try {
+      ex.img = await resizeImageToDataURL(file, 128);
+    } catch (err) {
+      showMessage(msg, 'No se pudo leer la imagen. Prueba con otra o créalo sin imagen.', 'error');
+      return;
     }
-    side.appendChild(makeEl('span', 'movement__amount', formatMoney(Number(r.cantidad))));
+  }
 
-    row.append(main, side);
+  gymState.customExercises.push(ex);
+  if (!saveGym()) { gymState.customExercises.pop(); return; }
+  renderGymProgress();
+  addExerciseToDay(ex.id);
+  showToast('Ejercicio "' + nombre + '" creado ✓');
+});
+
+// ── Cardio ──
+function cardioSpeed(entries) {
+  if (!entries || entries.length === 0) return null;
+  const km = entries.reduce((sum, e) => sum + e.km, 0);
+  const min = entries.reduce((sum, e) => sum + e.min, 0);
+  return min > 0 ? km / (min / 60) : null;   // km/h = km / (min / 60)
+}
+
+const cardioLabelsPlugin = {
+  id: 'cardioLabels',
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.fillStyle = cssVar('--chart-legend');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    chart.getDatasetMeta(0).data.forEach((point, i) => {
+      const v = chart.data.datasets[0].data[i];
+      if (v === null || v === undefined) return;
+      ctx.fillText(v.toFixed(1), point.x, point.y - 8);
+    });
+    ctx.restore();
+  }
+};
+
+function renderGymCardio() {
+  const { year, month } = getPeriod();
+  const { days } = monthRange(year, month);
+  const labels = [];
+  const data = [];
+  for (let d = 1; d <= days; d++) {
+    labels.push(String(d));
+    data.push(cardioSpeed(gymState.cardio[dateToStr(new Date(year, month - 1, d))]));
+  }
+
+  const color = sectionColor('gym', '--section');
+  const chartText = cssVar('--chart-text');
+  const maxValue = Math.max(0, ...data.filter(v => v !== null));
+  const yMax = Math.max(14, Math.ceil(maxValue + 2));
+
+  if (chartCardio) chartCardio.destroy();
+  chartCardio = new Chart($('chart-cardio'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Velocidad media (km/h)',
+        data,
+        borderColor: color,
+        pointBackgroundColor: color,
+        pointRadius: 4,
+        tension: 0.4,
+        spanGaps: true,
+        fill: true,
+        // Área degradada suave bajo la línea
+        backgroundColor: (context) => {
+          const { chart } = context;
+          if (!chart.chartArea) return color + '22';
+          const g = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
+          g.addColorStop(0, color + '66');
+          g.addColorStop(1, color + '05');
+          return g;
+        }
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      layout: { padding: { top: 24, right: 8 } },
+      scales: {
+        y: {
+          min: 0,
+          max: yMax,
+          title: { display: true, text: 'km/h', color: chartText },
+          ticks: { color: chartText },
+          grid: { color: cssVar('--chart-grid') }
+        },
+        x: { ticks: { color: chartText }, grid: { display: false } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.parsed.y.toFixed(1) + ' km/h' } }
+      }
+    },
+    plugins: [cardioLabelsPlugin]
+  });
+}
+
+// Registros cardio del día seleccionado (con opción de borrarlos)
+function renderGymCardioList() {
+  const fecha = gymFecha();
+  const entries = gymState.cardio[fecha] || [];
+  const list = $('cardio-day-list');
+  list.innerHTML = '';
+
+  if (entries.length === 0) {
+    list.appendChild(makeEl('p', 'empty-note', 'Sin cardio registrado el ' + fmtDMY(fecha) + '. Se añadirá a este día.'));
+    return;
+  }
+
+  entries.forEach(entry => {
+    const row = makeEl('section', 'cardio-item');
+    const remove = makeEl('button', 'check-row__remove', '✕');
+    remove.type = 'button';
+    remove.title = 'Eliminar registro';
+    remove.setAttribute('aria-label', 'Eliminar registro de cardio');
+    remove.addEventListener('click', () => {
+      gymState.cardio[fecha] = entries.filter(x => x.id !== entry.id);
+      if (gymState.cardio[fecha].length === 0) delete gymState.cardio[fecha];
+      saveGym();
+      renderGymCardio();
+      renderGymCardioList();
+    });
+    const speed = (entry.km / (entry.min / 60)).toFixed(1);
+    row.append(
+      remove,
+      makeEl('span', '', fmtDMY(fecha) + ' · ' + entry.km + ' km en ' + entry.min + ' min →'),
+      makeEl('span', 'cardio-item__speed', speed + ' km/h')
+    );
     list.appendChild(row);
   });
+}
+
+$('cardio-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const msg = $('cardio-message');
+  clearMessage(msg);
+
+  const km = parseFloat($('cardio-km').value);
+  const min = parseFloat($('cardio-min').value);
+  if (!(km > 0) || !(min > 0)) {
+    showMessage(msg, 'Escribe una distancia y un tiempo mayores que 0.', 'error');
+    return;
+  }
+
+  const fecha = gymFecha();
+  if (!gymState.cardio[fecha]) gymState.cardio[fecha] = [];
+  gymState.cardio[fecha].push({ id: uid(), km, min });
+  saveGym();
+
+  e.target.reset();
+  renderGymCardio();
+  renderGymCardioList();
+  showToast('Cardio añadido: ' + (km / (min / 60)).toFixed(1) + ' km/h');
+});
+
+// ── IMC y métricas corporales ──
+function computeImc({ peso, altura, edad, sexo }) {
+  const h = altura / 100;
+  const imc = peso / (h * h);
+  const man = sexo === 'Hombre';
+  return {
+    imc,
+    pesoMin: 18.5 * h * h,
+    pesoMax: 24.9 * h * h,
+    tmb: 10 * peso + 6.25 * altura - 5 * edad + (man ? 5 : -161),                // Mifflin-St Jeor
+    grasa: 1.2 * imc + 0.23 * edad - 10.8 * (man ? 1 : 0) - 5.4                    // Deurenberg
+  };
+}
+
+function imcCategory(imc) {
+  if (imc < 18.5) return { label: 'Bajo peso', cls: 'badge--low' };
+  if (imc < 25) return { label: 'Peso Normal', cls: 'badge--ok' };
+  if (imc < 30) return { label: 'Sobrepeso', cls: 'badge--high' };
+  return { label: 'Obesidad', cls: 'badge--high' };
+}
+
+function renderGymImc() {
+  const data = gymState.imc;
+  const badge = $('imc-badge');
+  const marker = $('imc-marker');
+
+  if (!data) {
+    ['imc-value', 'imc-ideal', 'imc-tmb', 'imc-grasa'].forEach(id => { $(id).textContent = '–'; });
+    badge.textContent = 'Sin calcular';
+    badge.className = 'badge';
+    marker.hidden = true;
+    return;
+  }
+
+  $('imc-peso').value = data.peso;
+  $('imc-altura').value = data.altura;
+  $('imc-edad').value = data.edad;
+  $('imc-sexo').value = data.sexo;
+
+  const r = computeImc(data);
+  const cat = imcCategory(r.imc);
+
+  $('imc-value').textContent = r.imc.toFixed(1);
+  $('imc-ideal').textContent = r.pesoMin.toFixed(1) + ' – ' + r.pesoMax.toFixed(1) + ' kg';
+  $('imc-tmb').textContent = Math.round(r.tmb).toLocaleString('es-MX') + ' kcal/día';
+  $('imc-grasa').textContent = Math.max(0, r.grasa).toFixed(1) + '%';
+  badge.textContent = cat.label;
+  badge.className = 'badge ' + cat.cls;
+
+  // Posición del marcador sobre la escala 15 – 35
+  const pct = Math.min(100, Math.max(0, ((r.imc - 15) / 20) * 100));
+  marker.style.left = pct + '%';
+  marker.hidden = false;
+}
+
+$('imc-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const msg = $('imc-message');
+  clearMessage(msg);
+
+  const data = {
+    peso: parseFloat($('imc-peso').value),
+    altura: parseFloat($('imc-altura').value),
+    edad: parseFloat($('imc-edad').value),
+    sexo: $('imc-sexo').value
+  };
+
+  if (!(data.peso >= 20 && data.peso <= 400) || !(data.altura >= 100 && data.altura <= 250) || !(data.edad >= 10 && data.edad <= 100)) {
+    showMessage(msg, 'Revisa los datos: peso 20–400 kg, altura 100–250 cm y edad 10–100.', 'error');
+    return;
+  }
+
+  gymState.imc = data;
+  saveGym();
+  renderGymImc();
+  showToast('IMC calculado ✓');
+});
+
+// ── Progreso por ejercicio ──
+function formatSeriesCell(serie) {
+  if (!serie || (serie.kg === '' && serie.reps === 0)) return '—';
+  return (serie.kg === '—' ? 'PC' : serie.kg === '' ? '?' : serie.kg) + ' × ' + serie.reps;
+}
+
+function renderGymProgress() {
+  const select = $('gym-progress-ex');
+  select.innerHTML = '';
+  GYM_GROUPS.forEach(group => {
+    const list = allExercises().filter(e => e.grupo === group);
+    if (list.length === 0) return;
+    const og = document.createElement('optgroup');
+    og.label = group;
+    list.forEach(ex => {
+      const opt = makeEl('option', '', ex.nombre);
+      opt.value = ex.id;
+      og.appendChild(opt);
+    });
+    select.appendChild(og);
+  });
+
+  // Por defecto: el primer ejercicio que ya tenga sesiones guardadas
+  if (!gymProgressEx || !allExercises().some(e => e.id === gymProgressEx)) {
+    const used = allExercises().find(e =>
+      Object.values(gymState.sessions).some(s => s.rows.some(r => r.exerciseId === e.id)));
+    gymProgressEx = (used || allExercises()[0]).id;
+  }
+  select.value = gymProgressEx;
+
+  // Las 5 sesiones más recientes de ese ejercicio
+  const records = [];
+  Object.keys(gymState.sessions).sort().reverse().forEach(fecha => {
+    const row = gymState.sessions[fecha].rows.find(r => r.exerciseId === gymProgressEx);
+    if (row) records.push({ fecha, row });
+  });
+  const recent = records.slice(0, 5);
+
+  const table = $('gym-progress-table');
+  table.innerHTML = '';
+
+  const thead = makeEl('thead');
+  const headRow = makeEl('tr');
+  ['Fecha', 'Serie 1', 'Serie 2', 'Serie 3', 'Serie 4', 'Estado / Observación'].forEach(t => headRow.appendChild(makeEl('th', '', t)));
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = makeEl('tbody');
+  if (recent.length === 0) {
+    const tr = makeEl('tr');
+    const td = makeEl('td', 'gym-table__empty', 'Aún no hay sesiones guardadas de este ejercicio.');
+    td.colSpan = 6;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
+  recent.forEach(({ fecha, row }) => {
+    const status = statusFor(row, fecha);
+    const tr = makeEl('tr');
+    tr.appendChild(makeEl('td', '', fmtDMY(fecha)));
+    for (let i = 0; i < SERIES_COUNT; i++) tr.appendChild(makeEl('td', '', formatSeriesCell(row.series[i])));
+
+    const tdState = makeEl('td', 'gym-table__left');
+    tdState.appendChild(makeEl('span', status.cls, status.arrow + ' ' + status.label));
+    if (row.obs) tdState.appendChild(makeEl('span', 'history__meta', ' · ' + row.obs));
+    tr.appendChild(tdState);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+}
+
+$('gym-progress-ex').addEventListener('change', () => {
+  gymProgressEx = $('gym-progress-ex').value;
+  renderGymProgress();
+});
+
+// ── Datos de ejemplo ──
+$('gym-clear-sample').addEventListener('click', () => {
+  if (!confirm('Se borrarán todos los registros del Gym tracker (los de ejemplo y los que hayas añadido). Tus ejercicios creados se conservan. ¿Continuar?')) return;
+  gymState = { version: 1, sample: false, customExercises: gymState.customExercises, sessions: {}, cardio: {}, imc: null };
+  gymDrafts = {};
+  gymDirty = new Set();
+  saveGym();
+  renderGym();
+  showToast('Datos de ejemplo borrados');
+});
+
+// ── Arranque y cambio de mes/año ──
+function initGym() {
+  gymDrafts = {};
+  gymDirty = new Set();
+  gymProgressEx = null;
+  loadGym();
+  const { year, month } = getPeriod();
+  gymDay = defaultActiveDay(year, month);
+  renderGym();
+}
+
+function onGymPeriodChange() {
+  if (!gymState) return;
+  const { year, month } = getPeriod();
+  gymDay = defaultActiveDay(year, month);
+  renderGym();
 }
 
 // ═══════════════ 12. CALENDARIO ═══════════════
