@@ -764,20 +764,111 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 .dash-events { flex: 1; max-height: 250px; overflow-y: auto; }
 .dash-event { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
 .dash-event:last-child { border-bottom: none; }
-.dash-event__box { width: 16px; height: 16px; accent-color: var(--section); cursor: pointer; flex-shrink: 0; }
+.dash-event__dot { color: var(--section); font-size: 1.2rem; line-height: 1; flex-shrink: 0; }
 .dash-event__time { min-width: 56px; font-weight: 600; color: var(--section-ink); font-size: 0.8rem; }
 .dash-event__title { flex: 1; word-break: break-word; }
-.dash-event--done .dash-event__title { text-decoration: line-through; color: var(--text-muted); }
+.dash-event--past .dash-event__title,
+.dash-event--past .dash-event__time { color: var(--text-muted); }
+.dash-event--past .dash-event__dot { opacity: 0.45; }
 .dash-pending { margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.85rem; }
 
-/* Eventos en la pestaña Calendario */
-.events { margin-bottom: var(--space-2); }
-.event-form__time { width: 130px; flex: none; }
-.event-row { display: flex; align-items: center; gap: var(--space-2); padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+/* ═══════════════ CALENDARIO: 3 TARJETAS ═══════════════ */
+.cal-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-areas:
+    "events week"
+    "month  week";
+  gap: var(--space-3);
+  align-items: start;
+}
+.cal-board .card { margin-bottom: 0; }
+.cal-board__events { grid-area: events; }
+.cal-board__month { grid-area: month; }
+.cal-board__week { grid-area: week; align-self: stretch; }
+
+.card__header--wrap { flex-wrap: wrap; }
+.card__header .btn--small { margin-top: 0; white-space: nowrap; }
+
+/* Cápsula (fecha seleccionada / número de semana) */
+.pill {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  color: var(--section-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Eventos del día */
+.events { flex: 1; max-height: 260px; overflow-y: auto; margin-bottom: var(--space-2); }
+.event-form__time { width: 104px; flex: none; padding-left: 8px; padding-right: 6px; }
+.event-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
 .event-row:last-child { border-bottom: none; }
-.event-row--done .event-row__title { text-decoration: line-through; color: var(--text-muted); }
-.event-row__time { min-width: 64px; font-weight: 600; color: var(--section-ink); font-size: 0.8rem; }
-.event-row__title { flex: 1; word-break: break-word; }
+.event-row__dot { color: var(--section); font-size: 1.2rem; line-height: 1; flex-shrink: 0; }
+.event-row__time { font-weight: 600; color: var(--section-ink); font-size: 0.8rem; white-space: nowrap; }
+.event-row__title { flex: 1; min-width: 0; word-break: break-word; }
+.event-row__tag { font-size: 0.65rem; color: var(--text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Calendario mensual */
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.cal-nav__title { margin: 0; font-family: var(--font-title); font-size: 1.05rem; }
+
+/* Horario semanal */
+.week-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.sched-wrap { flex: 1; overflow: auto; max-height: 74vh; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.sched { min-width: 640px; --row-h: 44px; }
+.sched__head,
+.sched__body { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); }
+.sched__head { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--border); }
+.sched__corner { display: block; }
+.sched__dayhead { padding: 8px 4px; text-align: center; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); border-left: 1px solid var(--border); }
+.sched__dayhead--today { color: var(--section-ink); }
+.sched__dayhead--selected { background: var(--section); color: var(--on-section); }
+.sched__times { display: flex; flex-direction: column; }
+.sched__time { height: var(--row-h); padding: 2px 6px 0 0; text-align: right; font-size: 0.7rem; color: var(--text-muted); }
+.sched__day {
+  position: relative;
+  border-left: 1px solid var(--border);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--row-h) - 1px), var(--border) calc(var(--row-h) - 1px), var(--border) var(--row-h));
+}
+.sched__day--selected { background-color: var(--section-soft); }
+.sched__block {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 2px 18px 2px 6px;
+  background: var(--section-soft);
+  border: 1px solid var(--section-border);
+  border-left: 3px solid var(--section);
+  border-radius: 6px;
+  color: var(--section-ink);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+.sched__day--selected .sched__block { background: var(--surface); }
+.sched__block-title { display: block; font-weight: 700; }
+.sched__block-time { display: block; opacity: 0.85; }
+.sched__remove {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  padding: 0 2px;
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.sched__remove:hover { opacity: 1; color: var(--money-neg); }
+
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.form-row .field__label { margin-top: var(--space-2); }
 
 /* ═══════════════ GYM TRACKER ═══════════════ */
 .gym-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
@@ -1127,6 +1218,13 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
 
 /* ═══════════════ RESPONSIVE (MÓVIL) ═══════════════ */
 @media (max-width: 1100px) {
+  .cal-board {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "month"
+      "events"
+      "week";
+  }
   .gym-board { grid-template-columns: 1fr; }
   .gym-board__plan,
   .gym-board__side,

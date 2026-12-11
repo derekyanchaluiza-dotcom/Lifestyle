@@ -428,28 +428,55 @@
       </section>
 
       <!-- Calendario -->
-      <section id="view-calendario" class="view" data-section="calendario">
+      <section id="view-calendario" class="view view--wide" data-section="calendario">
         <h2 class="view__title">Calendario</h2>
-        <p class="view__desc">Pulsa un día para ver o añadir eventos. Los días con hábitos cumplidos aparecen resaltados en lavanda; el punto de abajo marca movimientos de dinero y el de arriba, eventos.</p>
+        <p class="view__desc">Los días con hábitos registrados aparecen resaltados en lavanda; los que tienen movimientos de dinero llevan un punto.</p>
 
-        <article class="card">
-          <header class="card__header">
-            <button type="button" id="cal-prev" class="btn btn--ghost" aria-label="Mes anterior">←</button>
-            <h3 id="cal-title" class="card__title card__title--flush"></h3>
-            <button type="button" id="cal-next" class="btn btn--ghost" aria-label="Mes siguiente">→</button>
-          </header>
-          <section id="cal-grid" class="calendar"></section>
-        </article>
+        <section class="cal-board">
 
-        <article class="card">
-          <h3 id="cal-events-title" class="card__title card__title--caps">Eventos</h3>
-          <section id="event-list" class="events"></section>
-          <form id="event-form" class="add-row event-form">
-            <input id="event-time" class="field__input event-form__time" type="time" aria-label="Hora (opcional)" />
-            <input id="event-title" class="field__input field__input--grow" type="text" maxlength="80" placeholder="+ Añadir evento..." aria-label="Título del evento" required />
-            <button type="submit" class="btn btn--ghost">Añadir</button>
-          </form>
-        </article>
+          <!-- Eventos del día (arriba izquierda) -->
+          <article class="card card--fill cal-board__events">
+            <header class="card__header">
+              <h3 class="card__title card__title--caps card__title--flush">Eventos del día</h3>
+              <span id="cal-date-pill" class="pill"></span>
+            </header>
+            <section id="event-list" class="events"></section>
+            <form id="event-form" class="add-row event-form">
+              <input id="event-time" class="field__input event-form__time" type="time" aria-label="Hora (opcional)" />
+              <input id="event-title" class="field__input field__input--grow" type="text" maxlength="80" placeholder="+ Agregar evento..." aria-label="Nuevo evento del día" required />
+              <button type="submit" class="btn btn--ghost">Añadir</button>
+            </form>
+          </article>
+
+          <!-- Calendario mensual (abajo izquierda) -->
+          <article class="card card--fill cal-board__month">
+            <header class="card__header">
+              <h3 class="card__title card__title--caps card__title--flush">Calendario</h3>
+              <button type="button" id="cal-add-btn" class="btn btn--ghost btn--small">+ Agregar evento</button>
+            </header>
+            <section class="cal-nav">
+              <button type="button" id="cal-prev" class="btn btn--ghost btn--small" aria-label="Mes anterior">←</button>
+              <p id="cal-title" class="cal-nav__title"></p>
+              <button type="button" id="cal-next" class="btn btn--ghost btn--small" aria-label="Mes siguiente">→</button>
+            </section>
+            <section id="cal-grid" class="calendar"></section>
+          </article>
+
+          <!-- Horario semanal (columna derecha, toda la altura) -->
+          <article class="card card--fill cal-board__week">
+            <header class="card__header card__header--wrap">
+              <h3 class="card__title card__title--caps card__title--flush">Horario semanal</h3>
+              <section class="week-actions">
+                <button type="button" id="sched-add-btn" class="btn btn--ghost btn--small">+ Añadir actividad</button>
+                <button type="button" id="sched-copy-btn" class="btn btn--ghost btn--small">Copiar semana anterior</button>
+                <button type="button" id="sched-download-btn" class="btn btn--ghost btn--small">Descargar horario</button>
+                <span id="sched-week-pill" class="pill">Semana –</span>
+              </section>
+            </header>
+            <section class="sched-wrap"><section id="sched-grid" class="sched"></section></section>
+          </article>
+
+        </section>
       </section>
 
       <!-- Información de la página + perfil -->
@@ -576,6 +603,55 @@
           </section>
         </form>
         <p id="gym-modal-message" class="message"></p>
+      </article>
+    </aside>
+
+    <!-- Ventana: evento anual (se repite cada año) -->
+    <aside id="cal-modal" class="modal">
+      <article class="modal__box" data-section="calendario">
+        <h3 class="modal__title">Agregar evento</h3>
+        <form id="annual-form">
+          <label class="field__label" for="annual-title">Título</label>
+          <input id="annual-title" class="field__input" type="text" maxlength="80" placeholder="Ej. Cumpleaños de Ana" required />
+          <label class="field__label" for="annual-time">Hora (opcional)</label>
+          <input id="annual-time" class="field__input" type="time" />
+          <label class="field__label" for="annual-date">Fecha</label>
+          <input id="annual-date" class="field__input" type="date" required />
+          <p class="field__hint">Se repetirá automáticamente todos los años en esta misma fecha (día y mes).</p>
+          <section class="card__actions">
+            <button type="submit" class="btn btn--primary">Guardar</button>
+            <button type="button" id="annual-cancel" class="btn btn--ghost">Cancelar</button>
+          </section>
+          <p id="annual-message" class="message"></p>
+        </form>
+      </article>
+    </aside>
+
+    <!-- Ventana: actividad del horario semanal -->
+    <aside id="sched-modal" class="modal">
+      <article class="modal__box" data-section="calendario">
+        <h3 class="modal__title">Añadir actividad</h3>
+        <form id="sched-form">
+          <label class="field__label" for="sched-title">Actividad</label>
+          <input id="sched-title" class="field__input" type="text" maxlength="60" placeholder="Ej. Clase de inglés" required />
+          <label class="field__label" for="sched-day">Día de la semana</label>
+          <select id="sched-day" class="field__input"></select>
+          <section class="form-row">
+            <section>
+              <label class="field__label" for="sched-start">Inicio</label>
+              <input id="sched-start" class="field__input" type="time" required />
+            </section>
+            <section>
+              <label class="field__label" for="sched-end">Fin</label>
+              <input id="sched-end" class="field__input" type="time" required />
+            </section>
+          </section>
+          <section class="card__actions">
+            <button type="submit" class="btn btn--primary">Guardar</button>
+            <button type="button" id="sched-cancel" class="btn btn--ghost">Cancelar</button>
+          </section>
+          <p id="sched-message" class="message"></p>
+        </form>
       </article>
     </aside>
 

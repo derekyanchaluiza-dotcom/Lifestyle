@@ -19,7 +19,10 @@ let lastModel = null;   // último cálculo mensual (para redibujar el gráfico 
 let chartDashDonut = null;
 let chartDashMonth = null;
 let finSubtypes = null;   // subtipos de finanzas del usuario (localStorage)
-let eventsState = {};     // eventos del calendario: fecha → lista (localStorage)
+let eventosDia = {};      // eventos de un día concreto (localStorage)
+let eventosAnuales = {};  // eventos que se repiten cada año, por MM-DD (localStorage)
+let horarioSemanal = {};  // actividades del horario, por fecha (localStorage)
+let dashTimer = null;     // refresca el calendario de hoy cada minuto
 let calSelected = null;   // día seleccionado en el calendario
 let calMarks = { habitDays: new Set(), moneyDays: new Set() };
 let dashToday = { hab: 0, obj: 0, calif: 0 };   // métricas de hoy para el Dashboard
@@ -199,7 +202,10 @@ $('logout-btn').addEventListener('click', async () => {
   gymState = null;
   gymDrafts = {};
   finSubtypes = null;
-  eventsState = {};
+  eventosDia = {};
+  eventosAnuales = {};
+  horarioSemanal = {};
+  clearInterval(dashTimer);
   appView.hidden = true;
   loginView.hidden = false;
   document.querySelectorAll('.form').forEach(f => f.reset());
@@ -214,8 +220,10 @@ function enterApp(user) {
   setView('dashboard');
   loadProfile(user.email);
   loadSubtypes();
-  loadEvents();
+  loadCalendarData();
   renderDashCalendar();
+  clearInterval(dashTimer);
+  dashTimer = setInterval(renderDashCalendar, 60000);
   const { year, month } = getPeriod();
   activeDay = defaultActiveDay(year, month);
   loadHabitos().then(loadDashboardHabits);
@@ -2501,56 +2509,138 @@ function onGymPeriodChange() {
   renderGym();
 }
 
-// ═══════════════ 12. CALENDARIO Y EVENTOS ═══════════════
-// Los eventos se guardan en localStorage (clave propia por usuario)
-function eventsKey() { return 'lifestyle.events.' + currentUserId; }
+// ═══════════════ 12. CALENDARIO, EVENTOS Y HORARIO SEMANAL ═══════════════
+// Tres colecciones independientes (localStorage, una clave propia por usuario):
+//   eventosDia      { 'YYYY-MM-DD': [ { id, time, title } ] }        → solo ese día concreto
+//   eventosAnuales  { 'MM-DD':      [ { id, time, title } ] }        → se repiten todos los años
+//   horarioSemanal  { 'YYYY-MM-DD': [ { id, start, end, title } ] }  → bloques del horario
+const DAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const SCHED_ROW_H = 44;   // alto de una hora en la cuadrícula (px)
 
-function loadEvents() {
-  eventsState = {};
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function calKey(name) { return 'lifestyle.' + name + '.' + currentUserId; }
+
+function readCollection(name) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(eventsKey()));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) eventsState = parsed;
-  } catch (e) { eventsState = {}; }
+    const parsed = JSON.parse(localStorage.getItem(calKey(name)));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch (e) { /* se empieza vacío */ }
+  return null;
 }
 
-function saveEvents() {
+function saveCollection(name, data) {
   try {
-    localStorage.setItem(eventsKey(), JSON.stringify(eventsState));
+    localStorage.setItem(calKey(name), JSON.stringify(data));
     return true;
   } catch (e) {
-    showToast('No se pudo guardar el evento en este navegador.');
+    showToast('No se pudo guardar en este navegador (almacenamiento lleno o bloqueado).');
     return false;
   }
 }
 
-// Eventos de un día en orden cronológico (los de "todo el día" primero)
-function eventsOf(fecha) {
-  return (eventsState[fecha] || []).slice().sort((a, b) =>
-    (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title, 'es'));
+function loadCalendarData() {
+  eventosDia = readCollection('eventosDia');
+  if (eventosDia === null) {
+    // Migración de la versión anterior (clave "events"): eventos por día, sin el estado "hecho"
+    eventosDia = {};
+    try {
+      const old = JSON.parse(localStorage.getItem('lifestyle.events.' + currentUserId)) || {};
+      Object.keys(old).forEach(f => {
+        if (Array.isArray(old[f])) {
+          eventosDia[f] = old[f].filter(e => e && e.title).map(e => ({ id: e.id || uid(), time: e.time || '', title: e.title }));
+        }
+      });
+    } catch (e) { eventosDia = {}; }
+    saveCollection('eventosDia', eventosDia);
+  }
+  eventosAnuales = readCollection('eventosAnuales') || {};
+  horarioSemanal = readCollection('horarioSemanal') || {};
 }
 
-function toggleEvent(fecha, id, value) {
-  const ev = (eventsState[fecha] || []).find(e => e.id === id);
-  if (!ev) return;
-  ev.done = value;
-  saveEvents();
-  renderDashCalendar();
-  renderCalendarEvents();
+// ── Fechas y semanas ──
+function shiftDate(fecha, days) {
+  const d = new Date(fecha + 'T12:00:00');
+  d.setDate(d.getDate() + days);
+  return dateToStr(d);
 }
 
-function removeEvent(fecha, id) {
-  eventsState[fecha] = (eventsState[fecha] || []).filter(e => e.id !== id);
-  if (eventsState[fecha].length === 0) delete eventsState[fecha];
-  saveEvents();
-  renderDashCalendar();
-  renderCalendarEvents();
-  paintCalendar();
+// Los 7 días (lunes a domingo) de la semana que contiene "fecha"
+function weekDates(fecha) {
+  const dow = (new Date(fecha + 'T12:00:00').getDay() + 6) % 7;   // lunes = 0
+  const monday = shiftDate(fecha, -dow);
+  return Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
+}
+
+// Semana ISO 8601 (la semana 1 es la que contiene el primer jueves del año)
+function isoWeekInfo(fecha) {
+  const d = new Date(fecha + 'T12:00:00');
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 3);       // jueves de esa semana
+  const year = d.getFullYear();
+  const firstThursday = new Date(year, 0, 4);                 // el 4 de enero siempre está en la semana 1
+  firstThursday.setDate(4 - ((firstThursday.getDay() + 6) % 7) + 3);
+  return { week: 1 + Math.round((d - firstThursday) / (7 * 86400000)), year };
+}
+
+function toMin(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
 }
 
 function capitalize(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
 
-// Dashboard: calendario de hoy
+// ── Eventos de un día: une las tres colecciones según sus reglas de visibilidad ──
+function eventsForDate(fecha) {
+  const items = [];
+  (eventosDia[fecha] || []).forEach(e => items.push({ source: 'dia', id: e.id, time: e.time || '', end: '', title: e.title }));
+  (eventosAnuales[fecha.slice(5)] || []).forEach(e => items.push({ source: 'anual', id: e.id, time: e.time || '', end: '', title: e.title }));
+  (horarioSemanal[fecha] || []).forEach(a => items.push({ source: 'horario', id: a.id, time: a.start, end: a.end, title: a.title }));
+  return items.sort((a, b) => a.time.localeCompare(b.time) || a.title.localeCompare(b.title, 'es'));
+}
+
+function timeLabel(item) {
+  return item.end ? item.time + '–' + item.end : item.time;
+}
+
+// Un evento sigue "pendiente" hasta que pasa su hora de fin (o de inicio); sin hora, todo el día
+function isPendingNow(item) {
+  const now = new Date();
+  const hhmm = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+  const ref = item.end || item.time;
+  return !ref || ref >= hhmm;
+}
+
+// Elimina un elemento de SU colección de origen y refresca todas las vistas
+function deleteItem(item, fecha) {
+  if (item.source === 'dia') {
+    eventosDia[fecha] = (eventosDia[fecha] || []).filter(e => e.id !== item.id);
+    if (eventosDia[fecha].length === 0) delete eventosDia[fecha];
+    saveCollection('eventosDia', eventosDia);
+  } else if (item.source === 'anual') {
+    if (!confirm('Este evento se repite todos los años. ¿Eliminarlo de todos los años?')) return;
+    const key = fecha.slice(5);
+    eventosAnuales[key] = (eventosAnuales[key] || []).filter(e => e.id !== item.id);
+    if (eventosAnuales[key].length === 0) delete eventosAnuales[key];
+    saveCollection('eventosAnuales', eventosAnuales);
+  } else {
+    horarioSemanal[fecha] = (horarioSemanal[fecha] || []).filter(a => a.id !== item.id);
+    if (horarioSemanal[fecha].length === 0) delete horarioSemanal[fecha];
+    saveCollection('horarioSemanal', horarioSemanal);
+  }
+  refreshCalendarViews();
+}
+
+// Repinta las cuatro vistas que dependen de estos datos
+function refreshCalendarViews() {
+  paintCalendar();
+  renderCalendarEvents();
+  renderSchedule();
+  renderDashCalendar();
+}
+
+// ── Dashboard: calendario de hoy ──
 function renderDashCalendar() {
+  if (!currentUserId) return;
   const today = todayStr();
   $('dash-cal-date').textContent = capitalize(new Date().toLocaleDateString('es-ES', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
@@ -2558,28 +2648,23 @@ function renderDashCalendar() {
 
   const list = $('dash-cal-list');
   list.innerHTML = '';
-  const events = eventsOf(today);
+  const items = eventsForDate(today);
 
-  if (events.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'No tienes eventos para hoy.'));
-  }
+  if (items.length === 0) list.appendChild(makeEl('p', 'empty-note', 'No tienes eventos para hoy.'));
 
-  events.forEach(ev => {
-    const row = makeEl('section', 'dash-event' + (ev.done ? ' dash-event--done' : ''));
-    const box = makeEl('input', 'dash-event__box');
-    box.type = 'checkbox';
-    box.checked = !!ev.done;
-    box.setAttribute('aria-label', 'Marcar evento como hecho');
-    box.addEventListener('change', () => toggleEvent(today, ev.id, box.checked));
-    row.append(box, makeEl('span', 'dash-event__time', ev.time || 'Todo el día'), makeEl('span', 'dash-event__title', ev.title));
+  items.forEach(item => {
+    const row = makeEl('section', 'dash-event' + (isPendingNow(item) ? '' : ' dash-event--past'));
+    row.appendChild(makeEl('span', 'dash-event__dot', '•'));
+    row.appendChild(makeEl('span', 'dash-event__time', timeLabel(item) || 'Todo el día'));
+    row.appendChild(makeEl('span', 'dash-event__title', item.title));
     list.appendChild(row);
   });
 
-  const pending = events.filter(e => !e.done).length;
+  const pending = items.filter(isPendingNow).length;
   $('dash-cal-pending').textContent = pending + (pending === 1 ? ' evento pendiente' : ' eventos pendientes');
 }
 
-// ── Calendario del mes (sigue al selector Mes/Año de la cabecera) ──
+// ── Calendario mensual (sigue al selector Mes/Año de la cabecera) ──
 function shiftPeriod(delta) {
   let { year, month } = getPeriod();
   month += delta;
@@ -2605,6 +2690,8 @@ function ensureCalSelected() {
 async function renderCalendar() {
   if (!currentUserId) return;
   ensureCalSelected();
+  refreshCalendarViews();   // se pinta ya con lo que hay; las marcas de hábitos y dinero llegan después
+
   const { year, month } = getPeriod();
   const { first, last } = monthRange(year, month);
 
@@ -2624,16 +2711,16 @@ async function renderCalendar() {
     moneyDays: new Set((moneyRes.data || []).map(r => r.fecha))
   };
   paintCalendar();
-  renderCalendarEvents();
 }
 
 function paintCalendar() {
+  ensureCalSelected();
   const { year, month } = getPeriod();
-  $('cal-title').textContent = MONTH_NAMES[month - 1] + ' ' + year;
+  $('cal-title').textContent = MONTH_NAMES[month - 1].toLowerCase() + ' de ' + year;
 
   const grid = $('cal-grid');
   grid.innerHTML = '';
-  ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].forEach(d => grid.appendChild(makeEl('span', 'calendar__weekday', d)));
+  DAY_SHORT.forEach(d => grid.appendChild(makeEl('span', 'calendar__weekday', d)));
 
   // La semana empieza en lunes
   const offset = (new Date(year, month - 1, 1).getDay() + 6) % 7;
@@ -2647,65 +2734,329 @@ function paintCalendar() {
     if (str === today) cls += ' calendar__day--today';
     if (calMarks.habitDays.has(str)) cls += ' calendar__day--habit';
     if (calMarks.moneyDays.has(str)) cls += ' calendar__day--money';
-    if ((eventsState[str] || []).length > 0) cls += ' calendar__day--event';
+    // Solo los eventos anuales marcan el calendario (en todos los años)
+    if ((eventosAnuales[str.slice(5)] || []).length > 0) cls += ' calendar__day--event';
     if (str === calSelected) cls += ' calendar__day--selected';
 
     const cell = makeEl('button', cls, String(day));
     cell.type = 'button';
     cell.title = fmtDMY(str);
-    cell.addEventListener('click', () => { calSelected = str; paintCalendar(); renderCalendarEvents(); });
+    // Control maestro: el día elegido actualiza "Eventos del día" y la semana del horario
+    cell.addEventListener('click', () => {
+      calSelected = str;
+      paintCalendar();
+      renderCalendarEvents();
+      renderSchedule();
+    });
     grid.appendChild(cell);
   }
 }
 
-// Eventos del día seleccionado en el calendario
+// ── Tarjeta "Eventos del día" ──
 function renderCalendarEvents() {
   ensureCalSelected();
-  $('cal-events-title').textContent = 'Eventos del ' + fmtDMY(calSelected);
+  const fecha = calSelected;
+  const d = new Date(fecha + 'T12:00:00');
+  $('cal-date-pill').textContent = d.getDate() + ' de ' + MONTH_NAMES[d.getMonth()];
 
   const list = $('event-list');
   list.innerHTML = '';
-  const events = eventsOf(calSelected);
+  const items = eventsForDate(fecha);
 
-  if (events.length === 0) {
+  if (items.length === 0) {
     list.appendChild(makeEl('p', 'empty-note', 'Sin eventos este día. Añade el primero abajo.'));
   }
 
-  events.forEach(ev => {
-    const row = makeEl('section', 'event-row' + (ev.done ? ' event-row--done' : ''));
-    const box = makeEl('input', 'check-row__box');
-    box.type = 'checkbox';
-    box.checked = !!ev.done;
-    box.setAttribute('aria-label', 'Marcar evento como hecho');
-    box.addEventListener('change', () => toggleEvent(calSelected, ev.id, box.checked));
+  items.forEach(item => {
+    const row = makeEl('section', 'event-row');
+    row.appendChild(makeEl('span', 'event-row__dot', '•'));
+    if (item.time) row.appendChild(makeEl('span', 'event-row__time', timeLabel(item)));
+    row.appendChild(makeEl('span', 'event-row__title', item.title));
+    if (item.source !== 'dia') row.appendChild(makeEl('span', 'event-row__tag', item.source === 'anual' ? 'anual' : 'horario'));
 
-    const remove = makeEl('button', 'check-row__remove', '✕');
+    const remove = makeEl('button', 'check-row__remove', '×');
     remove.type = 'button';
-    remove.title = 'Eliminar evento';
-    remove.setAttribute('aria-label', 'Eliminar evento');
-    const fecha = calSelected;
-    remove.addEventListener('click', () => removeEvent(fecha, ev.id));
-
-    row.append(box, makeEl('span', 'event-row__time', ev.time || 'Todo el día'), makeEl('span', 'event-row__title', ev.title), remove);
+    remove.title = 'Eliminar';
+    remove.setAttribute('aria-label', 'Eliminar ' + item.title);
+    remove.addEventListener('click', () => deleteItem(item, fecha));
+    row.appendChild(remove);
     list.appendChild(row);
   });
 }
 
+// Añadir desde "Eventos del día": solo para esa fecha
 $('event-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const title = $('event-title').value.trim();
   if (!title) return;
   ensureCalSelected();
 
-  if (!eventsState[calSelected]) eventsState[calSelected] = [];
-  eventsState[calSelected].push({ id: uid(), time: $('event-time').value || '', title, done: false });
-  if (!saveEvents()) { eventsState[calSelected].pop(); return; }
+  if (!eventosDia[calSelected]) eventosDia[calSelected] = [];
+  eventosDia[calSelected].push({ id: uid(), time: $('event-time').value || '', title });
+  if (!saveCollection('eventosDia', eventosDia)) { eventosDia[calSelected].pop(); return; }
 
   $('event-title').value = '';
   $('event-time').value = '';
-  renderCalendarEvents();
-  renderDashCalendar();
-  paintCalendar();
+  refreshCalendarViews();
+});
+
+// ── "+ Agregar evento" del calendario: evento anual (mes y día se repiten cada año) ──
+const calModal = $('cal-modal');
+
+$('cal-add-btn').addEventListener('click', () => {
+  ensureCalSelected();
+  $('annual-form').reset();
+  $('annual-date').value = calSelected;
+  clearMessage($('annual-message'));
+  calModal.classList.add('modal--active');
+});
+$('annual-cancel').addEventListener('click', () => calModal.classList.remove('modal--active'));
+calModal.addEventListener('click', (e) => { if (e.target === calModal) calModal.classList.remove('modal--active'); });
+
+$('annual-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = $('annual-title').value.trim();
+  const fecha = $('annual-date').value;
+  if (!title || !fecha) return;
+
+  const key = fecha.slice(5);   // MM-DD
+  if (!eventosAnuales[key]) eventosAnuales[key] = [];
+  eventosAnuales[key].push({ id: uid(), time: $('annual-time').value || '', title });
+  if (!saveCollection('eventosAnuales', eventosAnuales)) { eventosAnuales[key].pop(); return; }
+
+  calModal.classList.remove('modal--active');
+  showToast('Evento anual guardado: se repetirá cada ' + Number(key.slice(3)) + ' de ' + MONTH_NAMES[Number(key.slice(0, 2)) - 1].toLowerCase());
+  refreshCalendarViews();
+});
+
+// ── Horario semanal ──
+// Reparte en columnas las actividades que se solapan para que no se tapen
+function layoutColumns(list) {
+  const sorted = list.slice().sort((a, b) => a.s - b.s || a.e - b.e);
+  const done = [];
+  let cluster = [];
+  let clusterEnd = -1;
+
+  const flush = () => {
+    const cols = cluster.length ? Math.max(...cluster.map(x => x.col)) + 1 : 1;
+    cluster.forEach(x => { x.cols = cols; done.push(x); });
+    cluster = [];
+  };
+
+  sorted.forEach(a => {
+    if (cluster.length && a.s >= clusterEnd) { flush(); clusterEnd = -1; }
+    const busy = cluster.filter(x => x.e > a.s).map(x => x.col);
+    let col = 0;
+    while (busy.includes(col)) col++;
+    a.col = col;
+    cluster.push(a);
+    clusterEnd = Math.max(clusterEnd, a.e);
+  });
+  flush();
+  return done;
+}
+
+function scheduleLayout(dates) {
+  const days = dates.map(d => (horarioSemanal[d] || []).map(a => ({ ...a, s: toMin(a.start), e: toMin(a.end) })));
+  let startH = 6;
+  let endH = 22;
+  days.forEach(list => list.forEach(a => {
+    startH = Math.min(startH, Math.floor(a.s / 60));
+    endH = Math.max(endH, Math.ceil(a.e / 60));
+  }));
+  return { startH, endH, perDay: days.map(layoutColumns) };
+}
+
+function renderSchedule() {
+  ensureCalSelected();
+  const dates = weekDates(calSelected);
+  const info = isoWeekInfo(calSelected);
+  const layout = scheduleLayout(dates);
+  const hours = layout.endH - layout.startH;
+  const today = todayStr();
+
+  $('sched-week-pill').textContent = 'Semana ' + info.week;
+
+  const grid = $('sched-grid');
+  grid.innerHTML = '';
+  grid.style.setProperty('--row-h', SCHED_ROW_H + 'px');
+
+  // Cabecera: Lun 7, Mar 8, ...
+  const head = makeEl('section', 'sched__head');
+  head.appendChild(makeEl('span', 'sched__corner'));
+  dates.forEach((d, i) => {
+    let cls = 'sched__dayhead';
+    if (d === today) cls += ' sched__dayhead--today';
+    if (d === calSelected) cls += ' sched__dayhead--selected';
+    head.appendChild(makeEl('span', cls, DAY_SHORT[i] + ' ' + Number(d.slice(8))));
+  });
+  grid.appendChild(head);
+
+  // Cuerpo: columna de horas + 7 columnas de día con sus bloques
+  const body = makeEl('section', 'sched__body');
+  const times = makeEl('section', 'sched__times');
+  for (let h = layout.startH; h < layout.endH; h++) times.appendChild(makeEl('span', 'sched__time', pad2(h) + ':00'));
+  body.appendChild(times);
+
+  dates.forEach((d, i) => {
+    const col = makeEl('section', 'sched__day' + (d === calSelected ? ' sched__day--selected' : ''));
+    col.style.height = (hours * SCHED_ROW_H) + 'px';
+
+    layout.perDay[i].forEach(a => {
+      const block = makeEl('section', 'sched__block');
+      block.style.top = ((a.s - layout.startH * 60) / 60 * SCHED_ROW_H) + 'px';
+      block.style.height = Math.max(20, (a.e - a.s) / 60 * SCHED_ROW_H - 2) + 'px';
+      block.style.left = (a.col / a.cols * 100) + '%';
+      block.style.width = (100 / a.cols) + '%';
+      block.title = a.title + ' · ' + a.start + '–' + a.end;
+
+      block.appendChild(makeEl('span', 'sched__block-title', a.title));
+      block.appendChild(makeEl('span', 'sched__block-time', a.start + '–' + a.end));
+
+      const remove = makeEl('button', 'sched__remove', '×');
+      remove.type = 'button';
+      remove.title = 'Eliminar actividad';
+      remove.setAttribute('aria-label', 'Eliminar ' + a.title);
+      remove.addEventListener('click', () => deleteItem({ source: 'horario', id: a.id }, d));
+      block.appendChild(remove);
+      col.appendChild(block);
+    });
+    body.appendChild(col);
+  });
+  grid.appendChild(body);
+}
+
+// + Añadir actividad
+const schedModal = $('sched-modal');
+
+$('sched-add-btn').addEventListener('click', () => {
+  ensureCalSelected();
+  const dates = weekDates(calSelected);
+  const select = $('sched-day');
+  select.innerHTML = '';
+  dates.forEach((d, i) => {
+    const opt = makeEl('option', '', DAY_SHORT[i] + ' ' + Number(d.slice(8)) + ' ' + MONTH_NAMES[Number(d.slice(5, 7)) - 1].slice(0, 3).toLowerCase());
+    opt.value = d;
+    select.appendChild(opt);
+  });
+  select.value = calSelected;
+
+  $('sched-form').reset();
+  select.value = calSelected;
+  $('sched-start').value = '09:00';
+  $('sched-end').value = '10:00';
+  clearMessage($('sched-message'));
+  schedModal.classList.add('modal--active');
+});
+$('sched-cancel').addEventListener('click', () => schedModal.classList.remove('modal--active'));
+schedModal.addEventListener('click', (e) => { if (e.target === schedModal) schedModal.classList.remove('modal--active'); });
+
+$('sched-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const msg = $('sched-message');
+  clearMessage(msg);
+
+  const title = $('sched-title').value.trim();
+  const fecha = $('sched-day').value;
+  const start = $('sched-start').value;
+  const end = $('sched-end').value;
+  if (!title || !fecha || !start || !end) return;
+  if (toMin(end) <= toMin(start)) {
+    showMessage(msg, 'La hora de fin debe ser posterior a la de inicio.', 'error');
+    return;
+  }
+
+  if (!horarioSemanal[fecha]) horarioSemanal[fecha] = [];
+  horarioSemanal[fecha].push({ id: uid(), start, end, title });
+  if (!saveCollection('horarioSemanal', horarioSemanal)) { horarioSemanal[fecha].pop(); return; }
+
+  schedModal.classList.remove('modal--active');
+  refreshCalendarViews();
+});
+
+// Copiar semana anterior → semana mostrada (fusionando sin duplicar)
+$('sched-copy-btn').addEventListener('click', () => {
+  ensureCalSelected();
+  const dates = weekDates(calSelected);
+  const week = isoWeekInfo(calSelected).week;
+
+  const toCopy = [];
+  dates.forEach(d => (horarioSemanal[shiftDate(d, -7)] || []).forEach(a => toCopy.push({ target: d, a })));
+  if (toCopy.length === 0) {
+    showToast('La semana anterior (semana ' + (week - 1 || 52) + ') no tiene actividades.');
+    return;
+  }
+
+  const hasCurrent = dates.some(d => (horarioSemanal[d] || []).length > 0);
+  if (hasCurrent && !confirm('Esta semana ya tiene actividades. ¿Fusionar con las de la semana anterior? Las que ya existan no se duplicarán.')) return;
+
+  let added = 0;
+  toCopy.forEach(({ target, a }) => {
+    if (!horarioSemanal[target]) horarioSemanal[target] = [];
+    const exists = horarioSemanal[target].some(x => x.start === a.start && x.end === a.end && x.title === a.title);
+    if (!exists) { horarioSemanal[target].push({ id: uid(), start: a.start, end: a.end, title: a.title }); added++; }
+  });
+
+  saveCollection('horarioSemanal', horarioSemanal);
+  refreshCalendarViews();
+  showToast(added > 0 ? added + (added === 1 ? ' actividad copiada' : ' actividades copiadas') : 'Esa semana ya tenía todas las actividades.');
+});
+
+// Descargar horario: documento HTML limpio, en claro y listo para imprimir o guardar como PDF
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function buildScheduleHtml(dates, info) {
+  const layout = scheduleLayout(dates);
+  const hours = layout.endH - layout.startH;
+  const first = new Date(dates[0] + 'T12:00:00');
+  const last = new Date(dates[6] + 'T12:00:00');
+  const range = first.getDate() + ' de ' + MONTH_NAMES[first.getMonth()].toLowerCase() + ' – ' +
+    last.getDate() + ' de ' + MONTH_NAMES[last.getMonth()].toLowerCase() + ' de ' + last.getFullYear();
+
+  const heads = dates.map((d, i) => '<div class="h">' + DAY_SHORT[i] + ' ' + Number(d.slice(8)) + '</div>').join('');
+  const times = Array.from({ length: hours }, (_, i) => '<div class="t">' + pad2(layout.startH + i) + ':00</div>').join('');
+  const cols = dates.map((d, i) => {
+    const blocks = layout.perDay[i].map(a =>
+      '<div class="b" style="top:' + ((a.s - layout.startH * 60) / 60 * SCHED_ROW_H) + 'px;height:' + Math.max(20, (a.e - a.s) / 60 * SCHED_ROW_H - 2) +
+      'px;left:' + (a.col / a.cols * 100) + '%;width:' + (100 / a.cols) + '%"><b>' + escapeHtml(a.title) + '</b><br>' + a.start + '–' + a.end + '</div>'
+    ).join('');
+    return '<div class="d" style="height:' + (hours * SCHED_ROW_H) + 'px">' + blocks + '</div>';
+  }).join('');
+
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Horario semanal · Semana ' + info.week + '</title><style>' +
+    'body{font-family:Inter,Arial,sans-serif;margin:24px;color:#2B2D31;background:#fff}' +
+    'h1{font-size:1.4rem;margin:0 0 4px}p{margin:0 0 16px;color:#6B6F76}' +
+    '.g{display:grid;grid-template-columns:54px repeat(7,1fr);border:1px solid #D9D7D2}' +
+    '.h{padding:8px 4px;text-align:center;font-weight:700;font-size:.85rem;background:#F1EFF8;border-left:1px solid #D9D7D2;border-bottom:1px solid #D9D7D2}' +
+    '.c{background:#F1EFF8;border-bottom:1px solid #D9D7D2}' +
+    '.t{height:' + SCHED_ROW_H + 'px;padding:2px 6px 0 0;text-align:right;font-size:.7rem;color:#6B6F76;border-top:1px solid #ECEAE6;box-sizing:border-box}' +
+    '.d{position:relative;border-left:1px solid #D9D7D2;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent ' + (SCHED_ROW_H - 1) + 'px,#ECEAE6 ' + (SCHED_ROW_H - 1) + 'px,#ECEAE6 ' + SCHED_ROW_H + 'px)}' +
+    '.b{position:absolute;box-sizing:border-box;overflow:hidden;padding:2px 6px;background:#E4E0F5;border:1px solid #BDB4E0;border-left:3px solid #6F639C;border-radius:6px;font-size:.72rem;line-height:1.25;color:#3E3670}' +
+    'button{margin-top:16px;padding:8px 16px;border:1px solid #BBB;border-radius:6px;background:#fff;cursor:pointer}' +
+    '@media print{button{display:none}body{margin:0}.g{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+    '</style></head><body><h1>Horario semanal · Semana ' + info.week + '</h1><p>' + range + '</p>' +
+    '<div class="g"><div class="c"></div>' + heads + '<div>' + times + '</div>' + cols + '</div>' +
+    '<button onclick="window.print()">Imprimir / Guardar como PDF</button></body></html>';
+}
+
+$('sched-download-btn').addEventListener('click', () => {
+  ensureCalSelected();
+  const dates = weekDates(calSelected);
+  const info = isoWeekInfo(calSelected);
+  const html = buildScheduleHtml(dates, info);
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'horario_semana-' + pad2(info.week) + '_' + info.year + '.html';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Horario de la semana ' + info.week + ' descargado');
 });
 
 // ═══════════════ 13. ARRANQUE: ¿YA HAY SESIÓN ABIERTA? ═══════════════
