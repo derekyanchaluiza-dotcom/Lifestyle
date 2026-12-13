@@ -36,14 +36,15 @@ const SUBCLASES = {
 };
 
 
-const SECTION_LABELS = {
-  dashboard: 'Dashboard',
-  habitos: 'Track de hábitos',
-  finanzas: 'Finanzas',
-  gym: 'Gym tracker',
-  calendario: 'Calendario',
-  info: 'Información de la página',
-  cesta: 'Cesta de productos'
+// Claves de traducción del nombre de cada sección (indicador de ubicación de la cabecera)
+const SECTION_KEYS = {
+  dashboard: 'nav.dashboard',
+  habitos: 'nav.habitos',
+  finanzas: 'nav.finanzas',
+  gym: 'nav.gym',
+  calendario: 'nav.calendario',
+  info: 'nav.info',
+  cesta: 'nav.cesta'
 };
 
 // ═══════════════ 2. UTILIDADES ═══════════════
@@ -63,6 +64,19 @@ function sectionColor(viewName, varName) {
   const value = getComputedStyle($('view-' + viewName)).getPropertyValue(varName).trim();
   return value || '#888888';
 }
+
+// Nombre traducido de un subtipo de finanzas, grupo muscular o ejercicio (los datos propios se muestran tal cual)
+function subLabel(name) { return tr('sub', name); }
+function grpLabel(group) { return tr('grp', group); }
+function exLabel(ex) {
+  if (ex.id && ex.id.indexOf('custom-') !== 0) {
+    const name = tr('ex', ex.id);
+    return name !== ex.id ? name : ex.nombre;
+  }
+  return ex.nombre;   // ejercicio creado por el usuario: se muestra tal cual
+}
+// Nombre de mes en minúsculas solo para español (en inglés se escribe con mayúscula)
+function monthLower(index) { return getLang() === 'en' ? MONTH_NAMES[index] : MONTH_NAMES[index].toLowerCase(); }
 
 function showMessage(el, text, type) {
   el.textContent = text;
@@ -92,7 +106,7 @@ function applyTheme(theme, redraw) {
   document.documentElement.setAttribute('data-theme', theme);
   try { localStorage.setItem('theme', theme); } catch (e) { /* sin almacenamiento: no pasa nada */ }
 
-  document.querySelectorAll('.theme-switch__btn').forEach(b => {
+  document.querySelectorAll('[data-theme-value]').forEach(b => {
     b.classList.toggle('theme-switch__btn--active', b.dataset.themeValue === theme);
   });
 
@@ -106,12 +120,21 @@ function applyTheme(theme, redraw) {
   }
 }
 
-document.querySelectorAll('.theme-switch__btn').forEach(btn => {
+// Selector de la pestaña Información (Oscuro / Claro)
+document.querySelectorAll('[data-theme-value]').forEach(btn => {
   btn.addEventListener('click', () => applyTheme(btn.dataset.themeValue, true));
 });
 
-let savedTheme = 'light';
-try { savedTheme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}
+// Interruptor rápido (cabecera y pantalla de acceso): alterna entre oscuro y claro
+document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+  });
+});
+
+// Tema oscuro por defecto; solo se usa el claro si el usuario lo eligió
+let savedTheme = 'dark';
+try { savedTheme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark'; } catch (e) {}
 applyTheme(savedTheme, false);
 
 // ═══════════════ 3. AUTENTICACIÓN (LOGIN / REGISTRO / RECUPERAR) ═══════════════
@@ -170,7 +193,7 @@ $('signup-form').addEventListener('submit', async (e) => {
   if (error) {
     showMessage(msg, error.message, 'error');
   } else {
-    showMessage(msg, 'Cuenta creada. Revisa tu correo para confirmar (si tu proyecto lo requiere) y luego entra.', 'success');
+    showMessage(msg, t('msg.signup_ok'), 'success');
   }
 });
 
@@ -191,7 +214,7 @@ $('forgot-form').addEventListener('submit', async (e) => {
   if (error) {
     showMessage(msg, error.message, 'error');
   } else {
-    showMessage(msg, 'Si ese correo existe, te enviamos un enlace para restablecer tu contraseña.', 'success');
+    showMessage(msg, t('msg.reset_sent'), 'success');
   }
 });
 
@@ -222,6 +245,7 @@ function enterApp(user) {
   loadSubtypes();
   loadCalendarData();
   renderDashCalendar();
+  renderSchedule();   // número de semana y bloques, en el idioma activo
   clearInterval(dashTimer);
   dashTimer = setInterval(renderDashCalendar, 60000);
   const { year, month } = getPeriod();
@@ -232,6 +256,10 @@ function enterApp(user) {
 }
 
 // ═══════════════ 4. NAVEGACIÓN ENTRE SECCIONES ═══════════════
+function resizeCharts() {
+  [chartMensual, chartDonut, chartBars, chartCardio, chartDashDonut, chartDashMonth].forEach(c => { if (c) c.resize(); });
+}
+
 function setView(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('view--active', v.id === 'view-' + name));
   document.querySelectorAll('.sidebar__btn').forEach(b => b.classList.toggle('sidebar__btn--active', b.dataset.view === name));
@@ -240,10 +268,10 @@ function setView(name) {
 
   // Indicador de ubicación: la paleta del contenedor sigue a la sección activa
   appView.dataset.section = name;
-  $('location-label').textContent = SECTION_LABELS[name] || '';
+  $('location-label').textContent = SECTION_KEYS[name] ? t(SECTION_KEYS[name]) : '';
 
   // Los gráficos dibujados mientras estaban ocultos necesitan recalcular su tamaño
-  [chartMensual, chartDonut, chartBars, chartCardio, chartDashDonut, chartDashMonth].forEach(c => { if (c) c.resize(); });
+  resizeCharts();
 
   if (name === 'calendario') renderCalendar();
   $('app-view').querySelector('.content').scrollTop = 0;
@@ -280,15 +308,16 @@ $('save-btn').addEventListener('click', async () => {
 
   btn.disabled = false;
   if (error) {
-    showMessage(msg, 'No se pudo guardar: ' + error.message, 'error');
+    showMessage(msg, t('err.save', { msg: error.message }), 'error');
   } else {
-    showMessage(msg, 'Guardado.', 'success');
+    showMessage(msg, t('msg.saved'), 'success');
     if (name) $('greeting-name').textContent = name;
   }
 });
 
 // ═══════════════ 6. HÁBITOS: PERIODO (MES / AÑO) Y DATOS ═══════════════
 const MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+MONTH_NAMES.splice(0, 12, ...tList('months'));   // en el idioma elegido
 const periodMonth = $('period-month');
 const periodYear = $('period-year');
 
@@ -339,7 +368,7 @@ function activeIsFuture() { return activeFecha() > todayStr(); }
 
 function fmtPct(value, digits = 0) {
   if (value === null || value === undefined) return '-';
-  return value.toLocaleString('es-ES', { maximumFractionDigits: digits }) + '%';
+  return value.toLocaleString(localeTag(), { maximumFractionDigits: digits }) + '%';
 }
 
 async function fetchMonthData(year, month) {
@@ -373,7 +402,7 @@ async function loadHabitos() {
   if (now.year !== year || now.month !== month) return;
 
   habitData = data;
-  if (data.error) showMessage($('habit-message'), 'No se pudieron cargar los datos: ' + data.error.message, 'error');
+  if (data.error) showMessage($('habit-message'), t('err.load_data', { msg: data.error.message }), 'error');
   renderHabitos();
   if (isRealCurrentMonth()) refreshDashboardHabits(habitData);
 }
@@ -481,9 +510,9 @@ function renderHabitos() {
   const model = computeMonth(habitData);
   lastModel = model;
 
-  $('habit-period-label').textContent =
-    MONTH_NAMES[habitData.month - 1] + ' de ' + habitData.year +
-    '. Marca hábitos y objetivos del día seleccionado (hoy por defecto); pulsa el número de un día en la tabla para cambiar de día.';
+  $('habit-period-label').textContent = t('habits.period_hint', {
+    period: t('fmt.month_year', { month: MONTH_NAMES[habitData.month - 1], year: habitData.year })
+  });
 
   renderHabitList();
   renderObjectiveList();
@@ -496,9 +525,9 @@ function renderHabitos() {
 
 function updateProgress(prefix, marked, total) {
   const pct = total > 0 ? (marked / total) * 100 : 0;
-  const label = activeFecha() === todayStr() ? 'Progreso de hoy:' : 'Progreso del ' + activeDay + '/' + habitData.month + ':';
+  const label = activeFecha() === todayStr() ? t('habits.progress_today') : t('habits.progress_day', { d: activeDay, m: habitData.month });
   $(prefix + '-progress-label').textContent = label;
-  $(prefix + '-progress-text').textContent = fmtPct(pct, 2) + ' de realización';
+  $(prefix + '-progress-text').textContent = t('habits.completion', { pct: fmtPct(pct, 2) });
   $(prefix + '-progress-bar').style.width = pct + '%';
 }
 
@@ -519,8 +548,8 @@ function renderHabitList() {
   const locked = activeIsFuture();
 
   if (habitData.habits.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'Todavía no hay hábitos en este mes.'));
-    const copyBtn = makeEl('button', 'btn btn--ghost btn--small', 'Copiar del mes anterior');
+    list.appendChild(makeEl('p', 'empty-note', t('habits.none')));
+    const copyBtn = makeEl('button', 'btn btn--ghost btn--small', t('habits.copy_prev'));
     copyBtn.type = 'button';
     copyBtn.addEventListener('click', copyPreviousMonthHabits);
     list.appendChild(copyBtn);
@@ -539,7 +568,7 @@ function renderHabitList() {
     const label = makeEl('label', 'check-row__label', h.nombre);
     label.htmlFor = box.id;
 
-    row.append(box, label, makeRemoveButton('Eliminar hábito', () => removeHabit(h)));
+    row.append(box, label, makeRemoveButton(t('habits.remove'), () => removeHabit(h)));
     list.appendChild(row);
   });
 
@@ -556,7 +585,7 @@ function renderObjectiveList() {
   const items = habitData.objectives.filter(o => o.fecha === fecha);
 
   if (items.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', locked ? 'Este día todavía no ha llegado.' : 'Sin objetivos para este día.'));
+    list.appendChild(makeEl('p', 'empty-note', locked ? t('habits.future_day') : t('habits.no_goals')));
   }
 
   items.forEach(o => {
@@ -572,7 +601,7 @@ function renderObjectiveList() {
     const label = makeEl('label', 'check-row__label', o.objetivo);
     label.htmlFor = box.id;
 
-    row.append(box, label, makeRemoveButton('Eliminar objetivo', () => removeObjective(o)));
+    row.append(box, label, makeRemoveButton(t('goals.remove'), () => removeObjective(o)));
     list.appendChild(row);
   });
 
@@ -583,11 +612,11 @@ function renderObjectiveList() {
 
 // Rectángulo 3: estadísticas generales
 function renderMetrics(model) {
-  const t = model.totals;
-  $('metric-total').textContent = fmtPct(t.calif, 2);
-  $('metric-days').textContent = t.evaluatedDays + (t.evaluatedDays === 1 ? ' día' : ' días');
-  $('metric-best').textContent = t.best ? t.best.name : '-';
-  $('metric-worst').textContent = t.worst ? t.worst.name : '-';
+  const tot = model.totals;
+  $('metric-total').textContent = fmtPct(tot.calif, 2);
+  $('metric-days').textContent = tp('days', tot.evaluatedDays);
+  $('metric-best').textContent = tot.best ? tot.best.name : '-';
+  $('metric-worst').textContent = tot.worst ? tot.worst.name : '-';
 }
 
 // Rectángulo 4: gráfico de líneas con la etiqueta del % sobre cada punto
@@ -620,7 +649,7 @@ function buildMonthChart(canvasId, model, section, previous) {
     data: {
       labels: model.rows.map(r => String(r.day)),
       datasets: [{
-        label: '% de Cumplimiento',
+        label: t('matrix.completion'),
         data: model.rows.map(r => r.habPct),
         borderColor: color,
         backgroundColor: color + '26',
@@ -666,18 +695,18 @@ function renderMatrix(model) {
   // Cabecera: HÁBITOS | 1..N | TOTAL
   const thead = makeEl('thead');
   const headRow = makeEl('tr');
-  headRow.appendChild(makeEl('th', 'matrix__name', 'HÁBITOS'));
+  headRow.appendChild(makeEl('th', 'matrix__name', t('matrix.habits')));
   rows.forEach(r => {
     const th = makeEl('th', 'matrix__head' + (r.day === activeDay ? ' matrix__head--active' : ''));
     const btn = makeEl('button', 'matrix__day', String(r.day));
     btn.type = 'button';
     btn.disabled = r.future;
-    btn.title = r.future ? 'Día futuro' : 'Seleccionar este día';
+    btn.title = r.future ? t('matrix.future_day') : t('matrix.select_day');
     btn.addEventListener('click', () => { activeDay = r.day; renderHabitos(); });
     th.appendChild(btn);
     headRow.appendChild(th);
   });
-  headRow.appendChild(makeEl('th', 'matrix__head', 'TOTAL'));
+  headRow.appendChild(makeEl('th', 'matrix__head', t('matrix.total')));
   thead.appendChild(headRow);
   table.appendChild(thead);
 
@@ -700,7 +729,7 @@ function renderMatrix(model) {
       if (!r.future) {
         td.tabIndex = 0;
         td.setAttribute('role', 'button');
-        td.title = 'Marcar / desmarcar';
+        td.title = t('matrix.toggle');
         const toggle = () => setHabitLog(h.nombre, r.fecha, value !== true);
         td.addEventListener('click', toggle);
         td.addEventListener('keydown', (e) => {
@@ -723,16 +752,16 @@ function renderMatrix(model) {
     return tr;
   };
 
-  tbody.appendChild(summaryRow('% de Cumplimiento', r => r.habPct, totals.habits));
+  tbody.appendChild(summaryRow(t('matrix.completion'), r => r.habPct, totals.habits));
 
   const separator = makeEl('tr', 'matrix__separator');
-  const sepCell = makeEl('td', '', 'OBJETIVOS DEL DIA');
+  const sepCell = makeEl('td', '', t('matrix.objectives'));
   sepCell.colSpan = columns;
   separator.appendChild(sepCell);
   tbody.appendChild(separator);
 
-  tbody.appendChild(summaryRow('% de Cumplimiento', r => r.objPct, totals.objectives));
-  tbody.appendChild(summaryRow('Calificación del dia', r => r.calif, totals.calif));
+  tbody.appendChild(summaryRow(t('matrix.completion'), r => r.objPct, totals.objectives));
+  tbody.appendChild(summaryRow(t('matrix.score'), r => r.calif, totals.calif));
 
   table.appendChild(tbody);
   wrap.appendChild(table);
@@ -753,7 +782,7 @@ async function setHabitLog(habito, fecha, value) {
     .upsert({ user_id: currentUserId, fecha, habito, hecho: value }, { onConflict: 'user_id,fecha,habito' });
 
   if (error) {
-    showMessage($('habit-message'), 'No se pudo guardar: ' + error.message, 'error');
+    showMessage($('habit-message'), t('err.save', { msg: error.message }), 'error');
     await loadHabitos();   // volver al estado real de la base de datos
   } else {
     clearMessage($('habit-message'));
@@ -767,7 +796,7 @@ $('habit-form').addEventListener('submit', async (e) => {
   if (!nombre) return;
 
   if (habitData.habits.some(h => h.nombre.toLowerCase() === nombre.toLowerCase())) {
-    showMessage($('habit-message'), 'Ese hábito ya existe en este mes.', 'error');
+    showMessage($('habit-message'), t('habits.exists'), 'error');
     return;
   }
 
@@ -775,7 +804,7 @@ $('habit-form').addEventListener('submit', async (e) => {
     .insert({ user_id: currentUserId, anio: habitData.year, mes: habitData.month, nombre });
 
   if (error) {
-    showMessage($('habit-message'), 'No se pudo añadir: ' + error.message, 'error');
+    showMessage($('habit-message'), t('err.add', { msg: error.message }), 'error');
     return;
   }
   input.value = '';
@@ -784,7 +813,7 @@ $('habit-form').addEventListener('submit', async (e) => {
 });
 
 async function removeHabit(habit) {
-  if (!confirm('¿Eliminar "' + habit.nombre + '" de este mes? También se borrarán sus registros del mes.')) return;
+  if (!confirm(t('habits.confirm_remove', { name: habit.nombre }))) return;
 
   const { first, last } = monthRange(habitData.year, habitData.month);
 
@@ -798,7 +827,7 @@ async function removeHabit(habit) {
   const { error } = await client.from('habit_definitions').delete().eq('id', habit.id);
 
   if (error || logsError) {
-    showMessage($('habit-message'), 'No se pudo eliminar: ' + (error || logsError).message, 'error');
+    showMessage($('habit-message'), t('err.delete', { msg: (error || logsError).message }), 'error');
     await loadHabitos();
   }
 }
@@ -811,13 +840,13 @@ async function copyPreviousMonthHabits() {
   const { data, error } = await client.from('habit_definitions').select('nombre')
     .eq('user_id', currentUserId).eq('anio', prevYear).eq('mes', prevMonth).order('created_at');
 
-  if (error) { showMessage($('habit-message'), 'No se pudo copiar: ' + error.message, 'error'); return; }
-  if (!data || data.length === 0) { showMessage($('habit-message'), 'El mes anterior no tiene hábitos.', 'error'); return; }
+  if (error) { showMessage($('habit-message'), t('err.copy', { msg: error.message }), 'error'); return; }
+  if (!data || data.length === 0) { showMessage($('habit-message'), t('habits.prev_empty'), 'error'); return; }
 
   const { error: insertError } = await client.from('habit_definitions')
     .insert(data.map(d => ({ user_id: currentUserId, anio: year, mes: month, nombre: d.nombre })));
 
-  if (insertError) { showMessage($('habit-message'), 'No se pudo copiar: ' + insertError.message, 'error'); return; }
+  if (insertError) { showMessage($('habit-message'), t('err.copy', { msg: insertError.message }), 'error'); return; }
   clearMessage($('habit-message'));
   await loadHabitos();
 }
@@ -835,7 +864,7 @@ $('objective-form').addEventListener('submit', async (e) => {
     .single();
 
   if (error) {
-    showMessage($('objective-message'), 'No se pudo añadir: ' + error.message, 'error');
+    showMessage($('objective-message'), t('err.add', { msg: error.message }), 'error');
     return;
   }
   habitData.objectives.push(data);
@@ -850,7 +879,7 @@ async function toggleObjective(objective, value) {
 
   const { error } = await client.from('habit_objectives').update({ hecho: value }).eq('id', objective.id);
   if (error) {
-    showMessage($('objective-message'), 'No se pudo guardar: ' + error.message, 'error');
+    showMessage($('objective-message'), t('err.save', { msg: error.message }), 'error');
     await loadHabitos();
   }
 }
@@ -861,7 +890,7 @@ async function removeObjective(objective) {
 
   const { error } = await client.from('habit_objectives').delete().eq('id', objective.id);
   if (error) {
-    showMessage($('objective-message'), 'No se pudo eliminar: ' + error.message, 'error');
+    showMessage($('objective-message'), t('err.delete', { msg: error.message }), 'error');
     await loadHabitos();
   }
 }
@@ -887,7 +916,7 @@ function renderDashHabitMetrics() {
   setText(['dash-objetivos'], fmtPct(dashToday.obj, 0));
   setText(['dash-calificacion'], fmtPct(dashToday.calif, 0));
   const days = lastModel ? lastModel.totals.evaluatedDays : 0;
-  setText(['dash-dias'], days + (days === 1 ? ' día' : ' días'));
+  setText(['dash-dias'], tp('days', days));
 }
 
 // Si la pestaña de hábitos muestra otro mes, el dashboard necesita los datos del mes real
@@ -903,7 +932,8 @@ async function loadDashboardHabits() {
 
 // ═══════════════ 11. FINANZAS ═══════════════
 const FIN_CATEGORIES = ['Ingresos', 'Gastos', 'Prestamos', 'Ahorros'];
-const FIN_LABELS = { Ingresos: 'Ingresos', Gastos: 'Gastos', Prestamos: 'Préstamos', Ahorros: 'Ahorros' };
+const FIN_LABELS = { Ingresos: 'Ingresos', Gastos: 'Gastos', Prestamos: 'Préstamos', Ahorros: 'Ahorros' };   // se actualiza al cambiar de idioma
+Object.keys(FIN_LABELS).forEach(c => { FIN_LABELS[c] = t('cat.' + c); });
 // Convención de signos: solo los Gastos restan
 const FIN_SIGN = { Ingresos: 1, Prestamos: 1, Gastos: -1, Ahorros: 1 };
 
@@ -953,7 +983,7 @@ async function loadFinanzas() {
   const now = getPeriod();
   if (now.year !== year || now.month !== month) return;
 
-  if (error) showMessage($('finance-message'), 'No se pudieron cargar los movimientos: ' + error.message, 'error');
+  if (error) showMessage($('finance-message'), t('err.load_moves', { msg: error.message }), 'error');
 
   financeData = {
     year,
@@ -965,9 +995,9 @@ async function loadFinanzas() {
 
 function renderFinanzas() {
   const { totals, net } = computeFinance(financeData.rows);
-  const periodText = MONTH_NAMES[financeData.month - 1] + ' de ' + financeData.year;
+  const periodText = t('fmt.month_year', { month: MONTH_NAMES[financeData.month - 1], year: financeData.year });
 
-  $('finance-period-label').textContent = 'Movimientos de ' + periodText + ' (cambia el mes en la cabecera).';
+  $('finance-period-label').textContent = t('fin.period_hint', { period: periodText });
   $('dash-fin-period').textContent = periodText;
 
   // Tarjeta 3: totales por categoría
@@ -988,7 +1018,7 @@ function renderMovements() {
   list.innerHTML = '';
 
   if (financeData.rows.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'No hay movimientos en este mes.'));
+    list.appendChild(makeEl('p', 'empty-note', t('fin.none')));
     return;
   }
 
@@ -997,17 +1027,17 @@ function renderMovements() {
 
     const remove = makeEl('button', 'movement__remove', '✕');
     remove.type = 'button';
-    remove.title = 'Eliminar movimiento';
-    remove.setAttribute('aria-label', 'Eliminar movimiento');
+    remove.title = t('fin.remove');
+    remove.setAttribute('aria-label', t('fin.remove'));
     remove.addEventListener('click', () => removeMovement(r));
 
     const main = makeEl('section', 'movement__main');
-    main.appendChild(makeEl('span', 'movement__cat', FIN_LABELS[r.clase] + ' — ' + r.subclase));
+    main.appendChild(makeEl('span', 'movement__cat', FIN_LABELS[r.clase] + ' — ' + subLabel(r.subclase)));
     main.appendChild(makeEl('span', 'movement__meta', r.fecha + (r.comentario ? ' · ' + r.comentario : '')));
 
     const side = makeEl('section', 'movement__side');
     if (r.imagen_url) {
-      const link = makeEl('span', 'movement__link', 'Ver imagen');
+      const link = makeEl('span', 'movement__link', t('fin.view_image'));
       link.addEventListener('click', async () => {
         const { data, error } = await client.storage.from('recibos').createSignedUrl(r.imagen_url, 60);
         if (!error && data) window.open(data.signedUrl, '_blank');
@@ -1023,7 +1053,7 @@ function renderMovements() {
 }
 
 async function removeMovement(row) {
-  if (!confirm('¿Eliminar este movimiento (' + FIN_LABELS[row.clase] + ' — ' + row.subclase + ')?')) return;
+  if (!confirm(t('fin.confirm_remove', { label: FIN_LABELS[row.clase] + ' — ' + subLabel(row.subclase) }))) return;
 
   // Actualización inmediata de lista, gráficos y totales
   financeData.rows = financeData.rows.filter(r => r.id !== row.id);
@@ -1031,7 +1061,7 @@ async function removeMovement(row) {
 
   const { error } = await client.from('accounting_entries').delete().eq('id', row.id);
   if (error) {
-    showMessage($('finance-message'), 'No se pudo eliminar: ' + error.message, 'error');
+    showMessage($('finance-message'), t('err.delete', { msg: error.message }), 'error');
     await loadFinanzas();
     return;
   }
@@ -1044,7 +1074,7 @@ function downloadMovements() {
   const rows = financeData.rows;
   const msg = $('finance-message');
   if (rows.length === 0) {
-    showMessage(msg, 'No hay movimientos este mes para descargar.', 'error');
+    showMessage(msg, t('fin.no_download'), 'error');
     return;
   }
   clearMessage(msg);
@@ -1057,15 +1087,15 @@ function downloadMovements() {
   };
   const number = (n) => '"' + n.toFixed(2).replace('.', ',') + '"';
 
-  const lines = [['Fecha', 'Categoría', 'Subtipo', 'Monto', 'Nota', 'Imagen'].map(text).join(';')];
+  const lines = [[t('csv.date'), t('csv.category'), t('csv.subtype'), t('csv.amount'), t('csv.note'), t('csv.image')].map(text).join(';')];
   rows.forEach(r => {
     lines.push([
       text(r.fecha),
       text(FIN_LABELS[r.clase]),
-      text(r.subclase),
+      text(subLabel(r.subclase)),
       number(r.monto),
       text(r.comentario),
-      text(r.imagen_url ? 'Sí' : 'No')
+      text(r.imagen_url ? t('csv.yes') : t('csv.no'))
     ].join(';'));
   });
 
@@ -1104,7 +1134,7 @@ function buildDonut(canvasId, totals, net, previous) {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = cssVar('--text-muted');
       ctx.font = '500 12px Inter, sans-serif';
-      ctx.fillText('Total', x, y - size * 0.8);
+      ctx.fillText(t('fin.total'), x, y - size * 0.8);
       ctx.fillStyle = net > 0 ? cssVar('--money-pos') : net < 0 ? cssVar('--money-neg') : cssVar('--text');
       ctx.font = '600 ' + size + 'px Fraunces, Georgia, serif';
       ctx.fillText(valueText, x, y + size * 0.45);
@@ -1192,7 +1222,7 @@ function renderBars(totals) {
     data: {
       labels: FIN_CATEGORIES.map(c => FIN_LABELS[c]),
       datasets: [{
-        label: 'Total',
+        label: t('fin.total'),
         data: values,
         backgroundColor: values.map(v => v < 0 ? cssVar('--money-neg') : cssVar('--money-pos')),
         borderRadius: 4,
@@ -1239,7 +1269,7 @@ function renderDetail() {
 
   select.innerHTML = '';
   ['Todos', ...subtipos].forEach(name => {
-    const opt = makeEl('option', '', name);
+    const opt = makeEl('option', '', name === 'Todos' ? t('fin.all') : subLabel(name));
     opt.value = name;
     select.appendChild(opt);
   });
@@ -1250,7 +1280,7 @@ function renderDetail() {
   const total = filtered.reduce((sum, r) => sum + r.monto, 0);
 
   setMoney($('detail-total'), total);
-  $('detail-subtitle').textContent = 'Total ' + FIN_LABELS[clase] + ' Seleccionados';
+  $('detail-subtitle').textContent = t('fin.selected_total', { cat: FIN_LABELS[clase] });
 
   // Desglose por subtipo
   const bySubtype = new Map();
@@ -1259,17 +1289,17 @@ function renderDetail() {
   const breakdown = $('detail-breakdown');
   breakdown.innerHTML = '';
   if (bySubtype.size === 0) {
-    breakdown.appendChild(makeEl('p', 'empty-note', 'Sin movimientos en esta selección.'));
+    breakdown.appendChild(makeEl('p', 'empty-note', t('fin.no_selection')));
   }
   [...bySubtype.entries()].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).forEach(([name, amount]) => {
     const row = makeEl('section', 'detail__row');
-    row.appendChild(makeEl('span', 'detail__name', name));
+    row.appendChild(makeEl('span', 'detail__name', subLabel(name)));
     row.appendChild(makeEl('span', 'detail__amount ' + moneyClass(amount), formatMoney(amount)));
     breakdown.appendChild(row);
   });
 
   const n = filtered.length;
-  $('detail-count').textContent = n + (n === 1 ? ' movimiento registrado' : ' movimientos registrados');
+  $('detail-count').textContent = tp('mov', n);
 }
 
 $('detail-clase').addEventListener('change', () => {
@@ -1314,7 +1344,7 @@ function saveSubtypes() {
     localStorage.setItem(subtypesKey(), JSON.stringify(finSubtypes));
     return true;
   } catch (e) {
-    showMessage($('subtype-message'), 'No se pudo guardar en este navegador.', 'error');
+    showMessage($('subtype-message'), t('sub.save_err'), 'error');
     return false;
   }
 }
@@ -1328,13 +1358,13 @@ function subtypesFor(clase) {
 function fillSubclaseSelect(selected) {
   const clase = modalClase.value;
   modalSubclase.innerHTML = '';
-  const placeholder = makeEl('option', '', clase ? 'Selecciona un subtipo' : 'Selecciona una categoría primero');
+  const placeholder = makeEl('option', '', clase ? t('fin.select_subtype') : t('fin.select_category_first'));
   placeholder.value = '';
   placeholder.disabled = true;
   modalSubclase.appendChild(placeholder);
 
   subtypesFor(clase).forEach(name => {
-    const opt = makeEl('option', '', name);
+    const opt = makeEl('option', '', subLabel(name));
     opt.value = name;
     modalSubclase.appendChild(opt);
   });
@@ -1347,11 +1377,11 @@ function applyAmountRules() {
   if (modalClase.value === 'Prestamos') {
     input.removeAttribute('min');
     input.placeholder = '+200 / -200';
-    $('modal-hint').textContent = 'Usa + si te prestan dinero y − si prestas o devuelves. Se respeta el signo que escribas.';
+    $('modal-hint').textContent = t('fin.hint_loan');
   } else {
     input.min = '0.01';
     input.placeholder = '0.00';
-    $('modal-hint').textContent = 'Escríbelo en positivo: el signo se aplica solo según la categoría.';
+    $('modal-hint').textContent = t('fin.hint_default');
   }
 }
 
@@ -1372,10 +1402,10 @@ $('subtype-add').addEventListener('click', () => {
   const input = $('subtype-new');
   const name = input.value.trim();
 
-  if (!clase) { showMessage(msg, 'Elige primero una categoría.', 'error'); return; }
+  if (!clase) { showMessage(msg, t('sub.choose_category'), 'error'); return; }
   if (!name) return;
   if (subtypesFor(clase).some(x => x.toLowerCase() === name.toLowerCase())) {
-    showMessage(msg, 'Ese subtipo ya existe en ' + FIN_LABELS[clase] + '.', 'error');
+    showMessage(msg, t('sub.exists', { cat: FIN_LABELS[clase] }), 'error');
     return;
   }
 
@@ -1383,7 +1413,7 @@ $('subtype-add').addEventListener('click', () => {
   if (!saveSubtypes()) { finSubtypes[clase].pop(); return; }
   input.value = '';
   fillSubclaseSelect(name);
-  showMessage(msg, 'Subtipo "' + name + '" añadido.', 'success');
+  showMessage(msg, t('sub.added', { name }), 'success');
 });
 
 // Enter en el campo de subtipo lo añade (sin enviar el formulario del movimiento)
@@ -1397,13 +1427,13 @@ $('subtype-remove').addEventListener('click', () => {
   const clase = modalClase.value;
   const name = modalSubclase.value;
 
-  if (!clase || !name) { showMessage(msg, 'Selecciona el subtipo que quieres eliminar.', 'error'); return; }
-  if (!confirm('¿Eliminar el subtipo "' + name + '" de ' + FIN_LABELS[clase] + '? Los movimientos ya registrados no se borran.')) return;
+  if (!clase || !name) { showMessage(msg, t('sub.choose_remove'), 'error'); return; }
+  if (!confirm(t('sub.confirm_remove', { name: subLabel(name), cat: FIN_LABELS[clase] }))) return;
 
   finSubtypes[clase] = finSubtypes[clase].filter(x => x !== name);
   saveSubtypes();
   fillSubclaseSelect('');
-  showMessage(msg, 'Subtipo eliminado.', 'success');
+  showMessage(msg, t('sub.removed'), 'success');
 });
 
 $('close-modal-btn').addEventListener('click', () => modalOverlay.classList.remove('modal--active'));
@@ -1424,7 +1454,7 @@ modalForm.addEventListener('submit', async (e) => {
 
   const amount = parseFloat($('modal-cantidad').value);
   if (!isFinite(amount) || amount === 0) {
-    showMessage(modalMessage, 'Escribe un monto distinto de 0.', 'error');
+    showMessage(modalMessage, t('fin.amount_zero'), 'error');
     return;
   }
   const btn = modalForm.querySelector('button[type="submit"]');
@@ -1439,7 +1469,7 @@ modalForm.addEventListener('submit', async (e) => {
     const { error: uploadError } = await client.storage.from('recibos').upload(path, file);
     if (uploadError) {
       btn.disabled = false;
-      showMessage(modalMessage, 'No se pudo subir la imagen: ' + uploadError.message, 'error');
+      showMessage(modalMessage, t('err.upload', { msg: uploadError.message }), 'error');
       return;
     }
     imagenPath = path;
@@ -1458,7 +1488,7 @@ modalForm.addEventListener('submit', async (e) => {
 
   btn.disabled = false;
   if (error) {
-    showMessage(modalMessage, 'No se pudo guardar: ' + error.message, 'error');
+    showMessage(modalMessage, t('err.save', { msg: error.message }), 'error');
     return;
   }
 
@@ -1468,7 +1498,7 @@ modalForm.addEventListener('submit', async (e) => {
   const { first, last } = monthRange(getPeriod().year, getPeriod().month);
   if (fecha < first || fecha > last) {
     const d = new Date(fecha + 'T00:00:00');
-    showMessage($('finance-message'), 'Guardado en ' + MONTH_NAMES[d.getMonth()] + ' de ' + d.getFullYear() + '. Cambia el mes en la cabecera para verlo.', 'success');
+    showMessage($('finance-message'), t('fin.saved_other_month', { period: t('fmt.month_year', { month: MONTH_NAMES[d.getMonth()], year: d.getFullYear() }) }), 'success');
   } else {
     clearMessage($('finance-message'));
   }
@@ -1559,14 +1589,14 @@ function showToast(text) {
 
 function allExercises() { return [...GYM_CATALOG, ...gymState.customExercises]; }
 function getExercise(id) {
-  return allExercises().find(e => e.id === id) || { id, nombre: 'Ejercicio eliminado', grupo: 'Core' };
+  return allExercises().find(e => e.id === id) || { id, nombre: t('gym.deleted_exercise'), grupo: 'Core' };
 }
 function exerciseImg(ex) { return ex.img || groupIcon(ex.grupo); }
 
 function makeThumb(ex, small) {
   const img = makeEl('img', 'thumb' + (small ? ' thumb--small' : ''));
   img.src = exerciseImg(ex);
-  img.alt = ex.nombre;
+  img.alt = exLabel(ex);
   img.loading = 'lazy';
   return img;
 }
@@ -1579,7 +1609,7 @@ function saveGym() {
     localStorage.setItem(gymStorageKey(), JSON.stringify(gymState));
     return true;
   } catch (e) {
-    showToast('No se pudo guardar en este navegador (almacenamiento lleno o bloqueado).');
+    showToast(t('err.storage'));
     return false;
   }
 }
@@ -1646,7 +1676,7 @@ function buildSeed() {
             reps: Math.max(1, rp - (feeling === 'down' ? 1 : 0))
           })),
           feeling,
-          obs: feeling === 'down' ? 'Poco descanso' : (idx === 0 && k % 2 === 0 ? 'Buen ritmo' : '')
+          obs: feeling === 'down' ? t('gym.sample_tired') : (idx === 0 && k % 2 === 0 ? t('gym.sample_rhythm') : '')
         };
       })
     };
@@ -1721,7 +1751,7 @@ function seriesSummary(row) {
   const parts = row.series
     .filter(s => s.kg !== '' || s.reps > 0)
     .map(s => (s.kg === '—' ? 'PC' : s.kg === '' ? '?' : s.kg + 'kg') + '×' + s.reps);
-  return parts.length ? parts.join(' · ') : 'Sin series registradas';
+  return parts.length ? parts.join(' · ') : t('gym.no_series');
 }
 
 function sessionScore(row) {
@@ -1748,10 +1778,10 @@ function statusFor(row, fecha) {
   if (row.feeling === 'up') {
     const prev = previousRow(row.exerciseId, fecha);
     const better = prev && sessionScore(row) > sessionScore(prev);
-    return { arrow: '↑', cls: 'feeling--up', label: better ? 'Excelente' : 'Sólido' };
+    return { arrow: '↑', cls: 'feeling--up', label: better ? t('gym.st_excellent') : t('gym.st_solid') };
   }
-  if (row.feeling === 'down') return { arrow: '↓', cls: 'feeling--down', label: 'Fatiga' };
-  return { arrow: '—', cls: 'feeling--flat', label: 'Estable' };
+  if (row.feeling === 'down') return { arrow: '↓', cls: 'feeling--down', label: t('gym.st_fatigue') };
+  return { arrow: '—', cls: 'feeling--flat', label: t('gym.st_stable') };
 }
 
 // ── Pintar todo ──
@@ -1813,7 +1843,7 @@ function removeLastSeries(fecha) {
 
   const last = draft.n - 1;
   const hasData = draft.rows.some(r => r.series[last] && (r.series[last].kg !== '' || r.series[last].reps > 0));
-  if (hasData && !confirm('La serie ' + draft.n + ' tiene datos. ¿Eliminarla?')) return;
+  if (hasData && !confirm(t('gym.confirm_drop_series', { n: draft.n }))) return;
 
   draft.n -= 1;
   syncSeriesLength(draft);
@@ -1844,20 +1874,20 @@ function renderGymPlanning() {
   const thead = makeEl('thead');
   const headRow = makeEl('tr');
   headRow.appendChild(makeEl('th', '', ''));
-  ['GRUPO', 'EJERCICIO'].forEach(t => headRow.appendChild(makeEl('th', '', t)));
+  [t('gym.col_group'), t('gym.col_exercise')].forEach(label => headRow.appendChild(makeEl('th', '', label)));
 
   for (let s = 1; s <= n; s++) {
     const th = makeEl('th');
     const head = makeEl('section', 'series-head');
-    if (s === 1) head.appendChild(makeSeriesButton('×', 'Quitar la última serie', () => removeLastSeries(fecha), n <= 1));
-    const label = makeEl('span', 'series-head__label', 'SERIE ' + s);
+    if (s === 1) head.appendChild(makeSeriesButton('×', t('gym.remove_last_series'), () => removeLastSeries(fecha), n <= 1));
+    const label = makeEl('span', 'series-head__label', t('gym.series_n', { n: s }));
     label.appendChild(makeEl('span', 'gym-table__sub', '(Kg / Reps)'));
     head.appendChild(label);
-    if (s === n) head.appendChild(makeSeriesButton('+', 'Añadir una serie', () => addSeries(fecha)));
+    if (s === n) head.appendChild(makeSeriesButton('+', t('gym.add_series'), () => addSeries(fecha)));
     th.appendChild(head);
     headRow.appendChild(th);
   }
-  ['FEELING', 'OBSERVACIÓN'].forEach(t => headRow.appendChild(makeEl('th', '', t)));
+  [t('gym.col_feeling'), t('gym.col_obs')].forEach(label => headRow.appendChild(makeEl('th', '', label)));
   thead.appendChild(headRow);
   table.appendChild(thead);
 
@@ -1865,7 +1895,7 @@ function renderGymPlanning() {
 
   if (draft.rows.length === 0) {
     const tr = makeEl('tr');
-    const td = makeEl('td', 'gym-table__empty', 'Sesión vacía para el ' + fmtDMY(fecha) + ': añade ejercicios para planificarla.');
+    const td = makeEl('td', 'gym-table__empty', t('gym.empty_day', { date: fmtDMY(fecha) }));
     td.colSpan = 5 + n;
     tr.appendChild(td);
     tbody.appendChild(tr);
@@ -1882,8 +1912,8 @@ function renderGymPlanning() {
     const remove = makeEl('button', 'gym-table__remove');
     remove.type = 'button';
     remove.innerHTML = TRASH_SVG;
-    remove.title = 'Eliminar ejercicio';
-    remove.setAttribute('aria-label', 'Eliminar ejercicio ' + ex.nombre);
+    remove.title = t('gym.remove_exercise');
+    remove.setAttribute('aria-label', t('gym.remove_exercise_named', { name: exLabel(ex) }));
     remove.addEventListener('click', () => {
       draft.rows = draft.rows.filter(r => r.id !== row.id);
       markDirty(fecha);
@@ -1895,14 +1925,14 @@ function renderGymPlanning() {
 
     // Grupo y ejercicio
     const tdGroup = makeEl('td');
-    tdGroup.appendChild(makeEl('span', 'group-tag', ex.grupo));
+    tdGroup.appendChild(makeEl('span', 'group-tag', grpLabel(ex.grupo)));
     tr.appendChild(tdGroup);
 
     const tdEx = makeEl('td', 'gym-table__left');
     const exBox = makeEl('section', 'gym-ex');
     const info = makeEl('section', 'gym-ex__info');
-    info.appendChild(makeEl('span', '', ex.nombre));
-    const refLine = makeEl('span', 'gym-ex__ref', ref ? 'Ref. ' + fmtDMY(ref.fecha) + ' · ' + seriesSummary(ref.row) : 'Sin registro previo');
+    info.appendChild(makeEl('span', '', exLabel(ex)));
+    const refLine = makeEl('span', 'gym-ex__ref', ref ? t('gym.ref', { date: fmtDMY(ref.fecha), sets: seriesSummary(ref.row) }) : t('gym.no_ref'));
     refLine.title = refLine.textContent;
     info.appendChild(refLine);
     exBox.append(makeThumb(ex, true), info);
@@ -1920,7 +1950,7 @@ function renderGymPlanning() {
       const refSerie = ref && ref.row.series[idx];
       kg.placeholder = refSerie && refSerie.kg !== '' ? refSerie.kg : 'Kg';   // el peso de la referencia
       kg.value = serie.kg;
-      kg.setAttribute('aria-label', 'Peso en kg de la serie ' + (idx + 1));
+      kg.setAttribute('aria-label', t('gym.kg_aria', { n: idx + 1 }));
       kg.addEventListener('change', () => {
         serie.kg = normalizeKg(kg.value);
         kg.value = serie.kg;
@@ -1933,8 +1963,8 @@ function renderGymPlanning() {
       const plus = makeEl('button', 'stepper__btn', '+');
       minus.type = 'button';
       plus.type = 'button';
-      minus.setAttribute('aria-label', 'Menos repeticiones');
-      plus.setAttribute('aria-label', 'Más repeticiones');
+      minus.setAttribute('aria-label', t('gym.reps_less'));
+      plus.setAttribute('aria-label', t('gym.reps_more'));
       minus.addEventListener('click', () => {
         serie.reps = Math.max(0, serie.reps - 1);
         value.textContent = String(serie.reps);
@@ -1955,14 +1985,14 @@ function renderGymPlanning() {
     // Feeling
     const tdFeel = makeEl('td');
     const select = makeEl('select', 'feeling-select feeling-select--' + row.feeling);
-    select.setAttribute('aria-label', 'Feeling del ejercicio');
+    select.setAttribute('aria-label', t('gym.feeling_aria'));
     [['up', '↑'], ['flat', '—'], ['down', '↓']].forEach(([val, text]) => {
       const opt = makeEl('option', '', text);
       opt.value = val;
       select.appendChild(opt);
     });
     select.value = row.feeling;
-    select.title = 'Verde: buen rendimiento · Gris: neutro · Rojo: fatiga';
+    select.title = t('gym.feeling_tip');
     select.addEventListener('change', () => {
       row.feeling = select.value;
       select.className = 'feeling-select feeling-select--' + row.feeling;
@@ -1976,9 +2006,9 @@ function renderGymPlanning() {
     const obs = makeEl('input', 'gym-obs');
     obs.type = 'text';
     obs.maxLength = 60;
-    obs.placeholder = 'Nota breve';
+    obs.placeholder = t('gym.note_ph');
     obs.value = row.obs;
-    obs.setAttribute('aria-label', 'Observación');
+    obs.setAttribute('aria-label', t('gym.obs_aria'));
     obs.addEventListener('input', () => { row.obs = obs.value; markDirty(fecha); });
     tdObs.appendChild(obs);
     tr.appendChild(tdObs);
@@ -1997,7 +2027,7 @@ $('gym-save-btn').addEventListener('click', () => {
 
   if (draft.rows.length === 0) {
     if (!gymState.sessions[fecha]) {
-      showToast('Añade al menos un ejercicio antes de guardar.');
+      showToast(t('gym.add_one'));
       return;
     }
     delete gymState.sessions[fecha];   // la sesión se vació: se elimina ese día
@@ -2006,7 +2036,7 @@ $('gym-save-btn').addEventListener('click', () => {
   }
 
   gymDirty.delete(fecha);
-  if (saveGym()) showToast(draft.rows.length === 0 ? 'Sesión eliminada ✓' : 'Sesión del ' + fmtDMY(fecha) + ' guardada ✓');
+  if (saveGym()) showToast(draft.rows.length === 0 ? t('gym.session_deleted') : t('gym.session_saved', { date: fmtDMY(fecha) }));
   renderGymDays();
   renderGymHistory();
   renderGymProgress();
@@ -2047,7 +2077,7 @@ function renderGymHistory() {
   }
 
   if (items.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'Añade ejercicios a la sesión para ver aquí su distribución muscular y su historial.'));
+    list.appendChild(makeEl('p', 'empty-note', t('gym.hist_empty')));
     return;
   }
 
@@ -2057,22 +2087,22 @@ function renderGymHistory() {
     const g = getExercise(exerciseId).grupo;
     counts[g] = (counts[g] || 0) + 1;
   });
-  GYM_GROUPS.filter(g => counts[g]).forEach(g => chips.appendChild(makeEl('span', 'chip', g + ' · ' + counts[g])));
+  GYM_GROUPS.filter(g => counts[g]).forEach(g => chips.appendChild(makeEl('span', 'chip', grpLabel(g) + ' · ' + counts[g])));
 
   items.forEach(({ exerciseId, ref }) => {
     const ex = getExercise(exerciseId);
     const card = makeEl('section', 'history__item');
     const main = makeEl('section', 'history__main');
-    main.appendChild(makeEl('span', 'history__name', ex.nombre));
+    main.appendChild(makeEl('span', 'history__name', exLabel(ex)));
 
     if (ref) {
       const status = statusFor(ref.row, ref.fecha);
-      main.appendChild(makeEl('span', 'history__meta', 'Última sesión: ' + fmtDMY(ref.fecha)));
+      main.appendChild(makeEl('span', 'history__meta', t('gym.last_session', { date: fmtDMY(ref.fecha) })));
       main.appendChild(makeEl('span', 'history__series', seriesSummary(ref.row)));
       main.appendChild(makeEl('span', 'history__status ' + status.cls, status.arrow + ' ' + status.label));
     } else {
-      main.appendChild(makeEl('span', 'history__meta', 'Sin registros previos guardados'));
-      main.appendChild(makeEl('span', 'history__series', 'Este será tu primer registro.'));
+      main.appendChild(makeEl('span', 'history__meta', t('gym.no_prev_saved')));
+      main.appendChild(makeEl('span', 'history__series', t('gym.first_record')));
     }
 
     card.append(main, makeThumb(ex, false));
@@ -2093,7 +2123,7 @@ function renderPicker() {
     .forEach(ex => {
       const btn = makeEl('button', 'picker__item');
       btn.type = 'button';
-      btn.append(makeThumb(ex, true), makeEl('span', 'picker__name', ex.nombre), makeEl('span', 'group-tag', ex.grupo));
+      btn.append(makeThumb(ex, true), makeEl('span', 'picker__name', exLabel(ex)), makeEl('span', 'group-tag', grpLabel(ex.grupo)));
       btn.addEventListener('click', () => addExerciseToDay(ex.id));
       list.appendChild(btn);
     });
@@ -2115,7 +2145,7 @@ function addExerciseToDay(exerciseId) {
   const fecha = gymFecha();
   const draft = getDraft(fecha);
   if (draft.rows.some(r => r.exerciseId === exerciseId)) {
-    showMessage($('gym-modal-message'), 'Ese ejercicio ya está en la sesión de este día.', 'error');
+    showMessage($('gym-modal-message'), t('gym.already_in'), 'error');
     return;
   }
   draft.rows.push(newRow(exerciseId, draft.n));   // con el nº de series actual de la sesión
@@ -2139,7 +2169,7 @@ function resizeImageToDataURL(file, size) {
       URL.revokeObjectURL(url);
       resolve(canvas.toDataURL('image/jpeg', 0.8));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Imagen no válida')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(t('gym.bad_image'))); };
     img.src = url;
   });
 }
@@ -2152,8 +2182,8 @@ $('gym-new-form').addEventListener('submit', async (e) => {
   const nombre = $('gym-new-name').value.trim();
   const grupo = $('gym-new-group').value;
   if (!nombre) return;
-  if (allExercises().some(x => x.nombre.toLowerCase() === nombre.toLowerCase())) {
-    showMessage(msg, 'Ya existe un ejercicio con ese nombre.', 'error');
+  if (allExercises().some(x => x.nombre.toLowerCase() === nombre.toLowerCase() || exLabel(x).toLowerCase() === nombre.toLowerCase())) {
+    showMessage(msg, t('gym.name_exists'), 'error');
     return;
   }
 
@@ -2163,7 +2193,7 @@ $('gym-new-form').addEventListener('submit', async (e) => {
     try {
       ex.img = await resizeImageToDataURL(file, 128);
     } catch (err) {
-      showMessage(msg, 'No se pudo leer la imagen. Prueba con otra o créalo sin imagen.', 'error');
+      showMessage(msg, t('gym.img_read_err'), 'error');
       return;
     }
   }
@@ -2172,7 +2202,7 @@ $('gym-new-form').addEventListener('submit', async (e) => {
   if (!saveGym()) { gymState.customExercises.pop(); return; }
   renderGymProgress();
   addExerciseToDay(ex.id);
-  showToast('Ejercicio "' + nombre + '" creado ✓');
+  showToast(t('gym.created', { name: nombre }));
 });
 
 // ── Cardio ──
@@ -2222,7 +2252,7 @@ function renderGymCardio() {
     data: {
       labels,
       datasets: [{
-        label: 'Velocidad media (km/h)',
+        label: t('cardio.series'),
         data,
         borderColor: color,
         pointBackgroundColor: color,
@@ -2273,7 +2303,7 @@ function renderGymCardioList() {
   list.innerHTML = '';
 
   if (entries.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'Sin cardio registrado el ' + fmtDMY(fecha) + '. Se añadirá a este día.'));
+    list.appendChild(makeEl('p', 'empty-note', t('cardio.none', { date: fmtDMY(fecha) })));
     return;
   }
 
@@ -2281,8 +2311,8 @@ function renderGymCardioList() {
     const row = makeEl('section', 'cardio-item');
     const remove = makeEl('button', 'check-row__remove', '✕');
     remove.type = 'button';
-    remove.title = 'Eliminar registro';
-    remove.setAttribute('aria-label', 'Eliminar registro de cardio');
+    remove.title = t('cardio.remove');
+    remove.setAttribute('aria-label', t('cardio.remove_aria'));
     remove.addEventListener('click', () => {
       gymState.cardio[fecha] = entries.filter(x => x.id !== entry.id);
       if (gymState.cardio[fecha].length === 0) delete gymState.cardio[fecha];
@@ -2293,7 +2323,7 @@ function renderGymCardioList() {
     const speed = (entry.km / (entry.min / 60)).toFixed(1);
     row.append(
       remove,
-      makeEl('span', '', fmtDMY(fecha) + ' · ' + entry.km + ' km en ' + entry.min + ' min →'),
+      makeEl('span', '', t('cardio.entry', { date: fmtDMY(fecha), km: entry.km, min: entry.min })),
       makeEl('span', 'cardio-item__speed', speed + ' km/h')
     );
     list.appendChild(row);
@@ -2308,7 +2338,7 @@ $('cardio-form').addEventListener('submit', (e) => {
   const km = parseFloat($('cardio-km').value);
   const min = parseFloat($('cardio-min').value);
   if (!(km > 0) || !(min > 0)) {
-    showMessage(msg, 'Escribe una distancia y un tiempo mayores que 0.', 'error');
+    showMessage(msg, t('cardio.invalid'), 'error');
     return;
   }
 
@@ -2320,7 +2350,7 @@ $('cardio-form').addEventListener('submit', (e) => {
   e.target.reset();
   renderGymCardio();
   renderGymCardioList();
-  showToast('Cardio añadido: ' + (km / (min / 60)).toFixed(1) + ' km/h');
+  showToast(t('cardio.added', { speed: (km / (min / 60)).toFixed(1) }));
 });
 
 // ── IMC y métricas corporales ──
@@ -2338,10 +2368,10 @@ function computeImc({ peso, altura, edad, sexo }) {
 }
 
 function imcCategory(imc) {
-  if (imc < 18.5) return { label: 'Bajo peso', cls: 'badge--low' };
-  if (imc < 25) return { label: 'Peso Normal', cls: 'badge--ok' };
-  if (imc < 30) return { label: 'Sobrepeso', cls: 'badge--high' };
-  return { label: 'Obesidad', cls: 'badge--high' };
+  if (imc < 18.5) return { label: t('imc.low'), cls: 'badge--low' };
+  if (imc < 25) return { label: t('imc.normal'), cls: 'badge--ok' };
+  if (imc < 30) return { label: t('imc.over'), cls: 'badge--high' };
+  return { label: t('imc.obese'), cls: 'badge--high' };
 }
 
 function renderGymImc() {
@@ -2351,7 +2381,7 @@ function renderGymImc() {
 
   if (!data) {
     ['imc-value', 'imc-ideal', 'imc-tmb', 'imc-grasa'].forEach(id => { $(id).textContent = '–'; });
-    badge.textContent = 'Sin calcular';
+    badge.textContent = t('imc.none');
     badge.className = 'badge';
     marker.hidden = true;
     return;
@@ -2367,7 +2397,7 @@ function renderGymImc() {
 
   $('imc-value').textContent = r.imc.toFixed(1);
   $('imc-ideal').textContent = r.pesoMin.toFixed(1) + ' – ' + r.pesoMax.toFixed(1) + ' kg';
-  $('imc-tmb').textContent = Math.round(r.tmb).toLocaleString('es-MX') + ' kcal/día';
+  $('imc-tmb').textContent = t('imc.kcal', { n: Math.round(r.tmb).toLocaleString(localeTag()) });
   $('imc-grasa').textContent = Math.max(0, r.grasa).toFixed(1) + '%';
   badge.textContent = cat.label;
   badge.className = 'badge ' + cat.cls;
@@ -2391,14 +2421,14 @@ $('imc-form').addEventListener('submit', (e) => {
   };
 
   if (!(data.peso >= 20 && data.peso <= 400) || !(data.altura >= 100 && data.altura <= 250) || !(data.edad >= 10 && data.edad <= 100)) {
-    showMessage(msg, 'Revisa los datos: peso 20–400 kg, altura 100–250 cm y edad 10–100.', 'error');
+    showMessage(msg, t('imc.invalid'), 'error');
     return;
   }
 
   gymState.imc = data;
   saveGym();
   renderGymImc();
-  showToast('IMC calculado ✓');
+  showToast(t('imc.done'));
 });
 
 // ── Progreso por ejercicio ──
@@ -2414,9 +2444,9 @@ function renderGymProgress() {
     const list = allExercises().filter(e => e.grupo === group);
     if (list.length === 0) return;
     const og = document.createElement('optgroup');
-    og.label = group;
+    og.label = grpLabel(group);
     list.forEach(ex => {
-      const opt = makeEl('option', '', ex.nombre);
+      const opt = makeEl('option', '', exLabel(ex));
       opt.value = ex.id;
       og.appendChild(opt);
     });
@@ -2445,16 +2475,16 @@ function renderGymProgress() {
 
   const thead = makeEl('thead');
   const headRow = makeEl('tr');
-  headRow.appendChild(makeEl('th', '', 'Fecha'));
-  for (let i = 1; i <= cols; i++) headRow.appendChild(makeEl('th', '', 'Serie ' + i));
-  headRow.appendChild(makeEl('th', '', 'Estado / Observación'));
+  headRow.appendChild(makeEl('th', '', t('prog.date')));
+  for (let i = 1; i <= cols; i++) headRow.appendChild(makeEl('th', '', t('prog.set_n', { n: i })));
+  headRow.appendChild(makeEl('th', '', t('prog.status')));
   thead.appendChild(headRow);
   table.appendChild(thead);
 
   const tbody = makeEl('tbody');
   if (recent.length === 0) {
     const tr = makeEl('tr');
-    const td = makeEl('td', 'gym-table__empty', 'Aún no hay sesiones guardadas de este ejercicio.');
+    const td = makeEl('td', 'gym-table__empty', t('prog.none'));
     td.colSpan = cols + 2;
     tr.appendChild(td);
     tbody.appendChild(tr);
@@ -2482,13 +2512,13 @@ $('gym-progress-ex').addEventListener('change', () => {
 
 // ── Datos de ejemplo ──
 $('gym-clear-sample').addEventListener('click', () => {
-  if (!confirm('Se borrarán todos los registros del Gym tracker (los de ejemplo y los que hayas añadido). Tus ejercicios creados se conservan. ¿Continuar?')) return;
+  if (!confirm(t('gym.confirm_clear'))) return;
   gymState = { version: 1, sample: false, customExercises: gymState.customExercises, sessions: {}, cardio: {}, imc: null };
   gymDrafts = {};
   gymDirty = new Set();
   saveGym();
   renderGym();
-  showToast('Datos de ejemplo borrados');
+  showToast(t('gym.sample_deleted'));
 });
 
 // ── Arranque y cambio de mes/año ──
@@ -2515,6 +2545,7 @@ function onGymPeriodChange() {
 //   eventosAnuales  { 'MM-DD':      [ { id, time, title } ] }        → se repiten todos los años
 //   horarioSemanal  { 'YYYY-MM-DD': [ { id, start, end, title } ] }  → bloques del horario
 const DAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+DAY_SHORT.splice(0, 7, ...tList('days_short'));
 const SCHED_ROW_H = 44;   // alto de una hora en la cuadrícula (px)
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -2534,7 +2565,7 @@ function saveCollection(name, data) {
     localStorage.setItem(calKey(name), JSON.stringify(data));
     return true;
   } catch (e) {
-    showToast('No se pudo guardar en este navegador (almacenamiento lleno o bloqueado).');
+    showToast(t('err.storage'));
     return false;
   }
 }
@@ -2617,7 +2648,7 @@ function deleteItem(item, fecha) {
     if (eventosDia[fecha].length === 0) delete eventosDia[fecha];
     saveCollection('eventosDia', eventosDia);
   } else if (item.source === 'anual') {
-    if (!confirm('Este evento se repite todos los años. ¿Eliminarlo de todos los años?')) return;
+    if (!confirm(t('cal.confirm_annual'))) return;
     const key = fecha.slice(5);
     eventosAnuales[key] = (eventosAnuales[key] || []).filter(e => e.id !== item.id);
     if (eventosAnuales[key].length === 0) delete eventosAnuales[key];
@@ -2642,7 +2673,7 @@ function refreshCalendarViews() {
 function renderDashCalendar() {
   if (!currentUserId) return;
   const today = todayStr();
-  $('dash-cal-date').textContent = capitalize(new Date().toLocaleDateString('es-ES', {
+  $('dash-cal-date').textContent = capitalize(new Date().toLocaleDateString(localeTag(), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   }));
 
@@ -2650,18 +2681,18 @@ function renderDashCalendar() {
   list.innerHTML = '';
   const items = eventsForDate(today);
 
-  if (items.length === 0) list.appendChild(makeEl('p', 'empty-note', 'No tienes eventos para hoy.'));
+  if (items.length === 0) list.appendChild(makeEl('p', 'empty-note', t('cal.none_today')));
 
   items.forEach(item => {
     const row = makeEl('section', 'dash-event' + (isPendingNow(item) ? '' : ' dash-event--past'));
     row.appendChild(makeEl('span', 'dash-event__dot', '•'));
-    row.appendChild(makeEl('span', 'dash-event__time', timeLabel(item) || 'Todo el día'));
+    row.appendChild(makeEl('span', 'dash-event__time', timeLabel(item) || t('cal.all_day')));
     row.appendChild(makeEl('span', 'dash-event__title', item.title));
     list.appendChild(row);
   });
 
   const pending = items.filter(isPendingNow).length;
-  $('dash-cal-pending').textContent = pending + (pending === 1 ? ' evento pendiente' : ' eventos pendientes');
+  $('dash-cal-pending').textContent = tp('cal.pending', pending);
 }
 
 // ── Calendario mensual (sigue al selector Mes/Año de la cabecera) ──
@@ -2716,7 +2747,7 @@ async function renderCalendar() {
 function paintCalendar() {
   ensureCalSelected();
   const { year, month } = getPeriod();
-  $('cal-title').textContent = MONTH_NAMES[month - 1].toLowerCase() + ' de ' + year;
+  $('cal-title').textContent = t('fmt.month_year', { month: monthLower(month - 1), year });
 
   const grid = $('cal-grid');
   grid.innerHTML = '';
@@ -2757,14 +2788,14 @@ function renderCalendarEvents() {
   ensureCalSelected();
   const fecha = calSelected;
   const d = new Date(fecha + 'T12:00:00');
-  $('cal-date-pill').textContent = d.getDate() + ' de ' + MONTH_NAMES[d.getMonth()];
+  $('cal-date-pill').textContent = t('fmt.day_month', { d: d.getDate(), month: MONTH_NAMES[d.getMonth()] });
 
   const list = $('event-list');
   list.innerHTML = '';
   const items = eventsForDate(fecha);
 
   if (items.length === 0) {
-    list.appendChild(makeEl('p', 'empty-note', 'Sin eventos este día. Añade el primero abajo.'));
+    list.appendChild(makeEl('p', 'empty-note', t('cal.none_day')));
   }
 
   items.forEach(item => {
@@ -2772,12 +2803,12 @@ function renderCalendarEvents() {
     row.appendChild(makeEl('span', 'event-row__dot', '•'));
     if (item.time) row.appendChild(makeEl('span', 'event-row__time', timeLabel(item)));
     row.appendChild(makeEl('span', 'event-row__title', item.title));
-    if (item.source !== 'dia') row.appendChild(makeEl('span', 'event-row__tag', item.source === 'anual' ? 'anual' : 'horario'));
+    if (item.source !== 'dia') row.appendChild(makeEl('span', 'event-row__tag', item.source === 'anual' ? t('cal.tag_annual') : t('cal.tag_schedule')));
 
     const remove = makeEl('button', 'check-row__remove', '×');
     remove.type = 'button';
-    remove.title = 'Eliminar';
-    remove.setAttribute('aria-label', 'Eliminar ' + item.title);
+    remove.title = t('cal.delete');
+    remove.setAttribute('aria-label', t('cal.delete_named', { name: item.title }));
     remove.addEventListener('click', () => deleteItem(item, fecha));
     row.appendChild(remove);
     list.appendChild(row);
@@ -2825,7 +2856,7 @@ $('annual-form').addEventListener('submit', (e) => {
   if (!saveCollection('eventosAnuales', eventosAnuales)) { eventosAnuales[key].pop(); return; }
 
   calModal.classList.remove('modal--active');
-  showToast('Evento anual guardado: se repetirá cada ' + Number(key.slice(3)) + ' de ' + MONTH_NAMES[Number(key.slice(0, 2)) - 1].toLowerCase());
+  showToast(t('cal.annual_saved', { day: t('fmt.day_month', { d: Number(key.slice(3)), month: monthLower(Number(key.slice(0, 2)) - 1) }) }));
   refreshCalendarViews();
 });
 
@@ -2875,7 +2906,7 @@ function renderSchedule() {
   const hours = layout.endH - layout.startH;
   const today = todayStr();
 
-  $('sched-week-pill').textContent = 'Semana ' + info.week;
+  $('sched-week-pill').textContent = t('sched.week', { n: info.week });
 
   const grid = $('sched-grid');
   grid.innerHTML = '';
@@ -2915,8 +2946,8 @@ function renderSchedule() {
 
       const remove = makeEl('button', 'sched__remove', '×');
       remove.type = 'button';
-      remove.title = 'Eliminar actividad';
-      remove.setAttribute('aria-label', 'Eliminar ' + a.title);
+      remove.title = t('sched.remove');
+      remove.setAttribute('aria-label', t('cal.delete_named', { name: a.title }));
       remove.addEventListener('click', () => deleteItem({ source: 'horario', id: a.id }, d));
       block.appendChild(remove);
       col.appendChild(block);
@@ -2962,7 +2993,7 @@ $('sched-form').addEventListener('submit', (e) => {
   const end = $('sched-end').value;
   if (!title || !fecha || !start || !end) return;
   if (toMin(end) <= toMin(start)) {
-    showMessage(msg, 'La hora de fin debe ser posterior a la de inicio.', 'error');
+    showMessage(msg, t('sched.end_before'), 'error');
     return;
   }
 
@@ -2983,12 +3014,12 @@ $('sched-copy-btn').addEventListener('click', () => {
   const toCopy = [];
   dates.forEach(d => (horarioSemanal[shiftDate(d, -7)] || []).forEach(a => toCopy.push({ target: d, a })));
   if (toCopy.length === 0) {
-    showToast('La semana anterior (semana ' + (week - 1 || 52) + ') no tiene actividades.');
+    showToast(t('sched.prev_empty', { n: week - 1 || 52 }));
     return;
   }
 
   const hasCurrent = dates.some(d => (horarioSemanal[d] || []).length > 0);
-  if (hasCurrent && !confirm('Esta semana ya tiene actividades. ¿Fusionar con las de la semana anterior? Las que ya existan no se duplicarán.')) return;
+  if (hasCurrent && !confirm(t('sched.confirm_merge'))) return;
 
   let added = 0;
   toCopy.forEach(({ target, a }) => {
@@ -2999,7 +3030,7 @@ $('sched-copy-btn').addEventListener('click', () => {
 
   saveCollection('horarioSemanal', horarioSemanal);
   refreshCalendarViews();
-  showToast(added > 0 ? added + (added === 1 ? ' actividad copiada' : ' actividades copiadas') : 'Esa semana ya tenía todas las actividades.');
+  showToast(added > 0 ? tp('sched.copied', added) : t('sched.all_there'));
 });
 
 // Descargar horario: documento HTML limpio, en claro y listo para imprimir o guardar como PDF
@@ -3012,8 +3043,10 @@ function buildScheduleHtml(dates, info) {
   const hours = layout.endH - layout.startH;
   const first = new Date(dates[0] + 'T12:00:00');
   const last = new Date(dates[6] + 'T12:00:00');
-  const range = first.getDate() + ' de ' + MONTH_NAMES[first.getMonth()].toLowerCase() + ' – ' +
-    last.getDate() + ' de ' + MONTH_NAMES[last.getMonth()].toLowerCase() + ' de ' + last.getFullYear();
+  const range = t('fmt.range', {
+    d1: first.getDate(), m1: monthLower(first.getMonth()),
+    d2: last.getDate(), m2: monthLower(last.getMonth()), y: last.getFullYear()
+  });
 
   const heads = dates.map((d, i) => '<div class="h">' + DAY_SHORT[i] + ' ' + Number(d.slice(8)) + '</div>').join('');
   const times = Array.from({ length: hours }, (_, i) => '<div class="t">' + pad2(layout.startH + i) + ':00</div>').join('');
@@ -3025,7 +3058,7 @@ function buildScheduleHtml(dates, info) {
     return '<div class="d" style="height:' + (hours * SCHED_ROW_H) + 'px">' + blocks + '</div>';
   }).join('');
 
-  return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Horario semanal · Semana ' + info.week + '</title><style>' +
+  return '<!DOCTYPE html><html lang="' + getLang() + '"><head><meta charset="UTF-8"><title>' + t('sched.export_title', { n: info.week }) + '</title><style>' +
     'body{font-family:Inter,Arial,sans-serif;margin:24px;color:#2B2D31;background:#fff}' +
     'h1{font-size:1.4rem;margin:0 0 4px}p{margin:0 0 16px;color:#6B6F76}' +
     '.g{display:grid;grid-template-columns:54px repeat(7,1fr);border:1px solid #D9D7D2}' +
@@ -3036,9 +3069,9 @@ function buildScheduleHtml(dates, info) {
     '.b{position:absolute;box-sizing:border-box;overflow:hidden;padding:2px 6px;background:#E4E0F5;border:1px solid #BDB4E0;border-left:3px solid #6F639C;border-radius:6px;font-size:.72rem;line-height:1.25;color:#3E3670}' +
     'button{margin-top:16px;padding:8px 16px;border:1px solid #BBB;border-radius:6px;background:#fff;cursor:pointer}' +
     '@media print{button{display:none}body{margin:0}.g{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
-    '</style></head><body><h1>Horario semanal · Semana ' + info.week + '</h1><p>' + range + '</p>' +
+    '</style></head><body><h1>' + t('sched.export_title', { n: info.week }) + '</h1><p>' + range + '</p>' +
     '<div class="g"><div class="c"></div>' + heads + '<div>' + times + '</div>' + cols + '</div>' +
-    '<button onclick="window.print()">Imprimir / Guardar como PDF</button></body></html>';
+    '<button onclick="window.print()">' + t('sched.print') + '</button></body></html>';
 }
 
 $('sched-download-btn').addEventListener('click', () => {
@@ -3056,8 +3089,66 @@ $('sched-download-btn').addEventListener('click', () => {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  showToast('Horario de la semana ' + info.week + ' descargado');
+  showToast(t('sched.downloaded', { n: info.week }));
 });
+
+// ═══════════════ 12b. SUB-PESTAÑAS (móvil) ═══════════════
+// En pantallas pequeñas cada sección muestra un solo bloque a la vez (controles segmentados).
+// En escritorio los botones están ocultos y se ven todas las tarjetas.
+function showPane(viewEl, pane) {
+  viewEl.querySelectorAll('[data-pane]').forEach(card => card.classList.toggle('pane--off', card.dataset.pane !== pane));
+  viewEl.querySelectorAll('[data-pane-target]').forEach(btn => btn.classList.toggle('subtabs__btn--active', btn.dataset.paneTarget === pane));
+  resizeCharts();
+}
+
+document.querySelectorAll('[data-subtabs]').forEach(nav => {
+  const viewEl = nav.closest('.view');
+  nav.querySelectorAll('[data-pane-target]').forEach(btn => {
+    btn.addEventListener('click', () => showPane(viewEl, btn.dataset.paneTarget));
+  });
+  showPane(viewEl, nav.querySelector('[data-pane-target]').dataset.paneTarget);
+});
+
+// ═══════════════ 12c. IDIOMA: REPINTAR LA INTERFAZ AL CAMBIAR ═══════════════
+function rebuildPeriodMonths() {
+  const keep = periodMonth.value;
+  periodMonth.innerHTML = '';
+  MONTH_NAMES.forEach((name, i) => {
+    const opt = makeEl('option', '', name);
+    opt.value = String(i + 1);
+    periodMonth.appendChild(opt);
+  });
+  periodMonth.value = keep;
+}
+
+function refreshLocation() {
+  const active = document.querySelector('.view--active');
+  const key = active ? SECTION_KEYS[active.id.replace('view-', '')] : null;
+  $('location-label').textContent = key ? t(key) : '';
+}
+
+// Los textos estáticos los actualiza i18n.js (data-i18n); aquí se repinta lo que genera el JavaScript
+document.addEventListener('langchange', () => {
+  MONTH_NAMES.splice(0, 12, ...tList('months'));
+  DAY_SHORT.splice(0, 7, ...tList('days_short'));
+  Object.keys(FIN_LABELS).forEach(c => { FIN_LABELS[c] = t('cat.' + c); });
+  rebuildPeriodMonths();
+  refreshLocation();
+  if (!currentUserId) return;
+
+  applyAmountRules();   // ayuda del campo "Monto" del formulario de finanzas
+  if (modalOverlay.classList.contains('modal--active')) fillSubclaseSelect(modalSubclase.value);
+  renderDashCalendar();
+  renderDashHabitMetrics();
+  if (habitData.year) renderHabitos();
+  if (financeData.year) renderFinanzas();
+  if (gymState) renderGym();
+  renderCalendar();
+});
+
+// Primer pintado con el idioma guardado
+applyTranslations();
+applyAmountRules();   // ayuda del campo "Monto" en el idioma activo
 
 // ═══════════════ 13. ARRANQUE: ¿YA HAY SESIÓN ABIERTA? ═══════════════
 client.auth.getSession().then(({ data }) => {

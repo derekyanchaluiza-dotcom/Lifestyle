@@ -1,51 +1,8 @@
-/* ═══════════════ VARIABLES Y BASE ═══════════════ */
+/* ═══════════════ VARIABLES Y TEMAS ═══════════════
+   :root = Modo Oscuro (por defecto) · [data-theme="light"] = Modo Claro.
+   La preferencia se guarda en localStorage ("theme"). */
 :root {
-  /* Neutros (tema claro) */
-  --bg: #F6F5F2;
-  --surface: #FFFFFF;
-  --surface-input: #FBFBFA;
-  --border: #E4E2DD;
-  --text: #2B2D31;
-  --text-muted: #6B6F76;
-  --error: #C0503F;
-  --success: #3E8E6A;
-
-  /* Escala de grises de los botones */
-  --btn-rest-bg: #ECECEA;
-  --btn-rest-fg: #85888D;
-  --btn-hover-bg: #D3D3D0;
-  --btn-hover-fg: #3A3C40;
-  --btn-active-bg: #3A3C40;
-  --btn-active-fg: #FFFFFF;
-  --btn-primary-hover: #55575C;
-  --on-section: #FFFFFF;
-  --btn-ghost-border: #D6D4CF;
-  --placeholder: #A5A8AD;
-
-  /* Colores de las gráficas (los lee script.js) */
-  --chart-text: #6B6F76;
-  --chart-grid: #ECEAE6;
-  --chart-legend: #2B2D31;
-
-  /* Dinero: verde menta (positivo) y rojo suave (negativo) */
-  --money-pos: #2F9E7C;
-  --money-neg: #D2584B;
-
-  /* Colores de las categorías en el gráfico de anillo */
-  --cat-ingresos: #5CC4A3;
-  --cat-gastos: #DB6F62;
-  --cat-prestamos: #CBA85A;
-  --cat-ahorros: #7F93C9;
-
-  color-scheme: light;
-
-  /* Paleta de sección por defecto (neutro cálido / gris piedra) */
-  --section: #9A9082;
-  --section-2: #B9B1A5;
-  --section-ink: #5F574C;
-  --section-soft: #F4F1EC;
-  --section-border: #DDD7CC;
-
+  /* Tokens independientes del tema */
   --radius: 12px;
   --radius-sm: 8px;
   --space-1: 6px;
@@ -55,106 +12,162 @@
 
   --sidebar-w: 84px;
   --topbar-h: 80px;
+  --tabbar-h: 60px;
 
   --font-body: 'Inter', system-ui, sans-serif;
   --font-title: 'Fraunces', Georgia, serif;
-}
 
-/* ═══════════════ IDENTIDAD CROMÁTICA POR SECCIÓN ═══════════════
-   Se aplica a cualquier elemento con data-section (las secciones del <main>,
-   el contenedor #app-view que sigue la sección activa y el modal de finanzas). */
-[data-section="dashboard"] {  /* Azul pizarra / índigo suave */
-  --section: #6B7BB5; --section-2: #8E9CC9; --section-ink: #3E4A7A;
-  --section-soft: #EEF0F8; --section-border: #CDD3EA;
-}
-[data-section="habitos"] {    /* Verde salvia / menta suave */
-  --section: #7FA88F; --section-2: #A9C9B5; --section-ink: #3F6B52;
-  --section-soft: #EDF4EF; --section-border: #CBDFD2;
-}
-[data-section="finanzas"] {   /* Verde esmeralda / dorado tenue */
-  --section: #3E9C7A; --section-2: #CBA85A; --section-ink: #1F6B50;
-  --section-soft: #EBF5F0; --section-border: #C4E0D2;
-}
-[data-section="gym"] {        /* Terracota / coral suave */
-  --section: #D08068; --section-2: #E1A08D; --section-ink: #9A4A33;
-  --section-soft: #FBEFEA; --section-border: #EDCFC4;
-}
-[data-section="calendario"] { /* Lavanda / violeta grisáceo */
-  --section: #9187BC; --section-2: #6F639C; --section-ink: #5F5590;
-  --section-soft: #F1EFF8; --section-border: #D9D4EC;
-}
-[data-section="info"],
-[data-section="cesta"] {      /* Neutros cálidos / gris piedra */
-  --section: #9A9082; --section-2: #B9B1A5; --section-ink: #5F574C;
-  --section-soft: #F4F1EC; --section-border: #DDD7CC;
-}
-
-/* ═══════════════ TEMA OSCURO ═══════════════
-   Se activa con <html data-theme="dark"> (botón en "Información de la página"). */
-[data-theme="dark"] {
+  /* ── Modo oscuro ── */
   color-scheme: dark;
+  --bg: #17171A;
+  --surface: #1E1E22;
+  --surface-input: #18181C;
+  --border: #2E2E34;
+  --text: #F4F4F6;
+  --text-muted: #A1A1AA;
+  --error: #F87171;
+  --success: #4ADE80;
+  --card-shadow: none;
 
-  --bg: #17181B;
-  --surface: #202226;
-  --surface-input: #1A1C1F;
-  --border: #34373D;
-  --text: #E8E9EC;
-  --text-muted: #9A9FA8;
-  --error: #E07A68;
-  --success: #6CBF9A;
+  /* Botones de navegación en escala de grises */
+  --btn-rest-bg: #2A2E37;
+  --btn-rest-fg: #A0AEC0;
+  --btn-hover-bg: #3A3F4B;
+  --btn-hover-fg: #F4F4F6;
+  --btn-active-bg: #E5E7EB;
+  --btn-active-fg: #17171A;
+  --btn-primary-hover: #C9CDD3;
+  --btn-ghost-border: #3A3A42;
+  --on-section: #17171A;
+  --placeholder: #71717A;
 
-  /* Escala de grises de los botones (el estado activo se invierte para mantener el contraste) */
-  --btn-rest-bg: #2B2D32;
-  --btn-rest-fg: #8C9098;
-  --btn-hover-bg: #3C3F46;
-  --btn-hover-fg: #E8E9EC;
-  --btn-active-bg: #E3E4E7;
-  --btn-active-fg: #1B1C1F;
-  --btn-primary-hover: #C9CACE;
-  --on-section: #1B1C1F;
-  --btn-ghost-border: #43464D;
-  --placeholder: #6B6F76;
+  /* Gráficas */
+  --chart-text: #A1A1AA;
+  --chart-grid: #2E2E34;
+  --chart-legend: #F4F4F6;
 
-  --chart-text: #A9AEB7;
-  --chart-grid: #34373D;
-  --chart-legend: #E8E9EC;
-
-  --money-pos: #6FD1AE;
-  --money-neg: #EE8F82;
-  --cat-ingresos: #6FD1AE;
-  --cat-gastos: #E88A7C;
+  /* Dinero: esmeralda (positivo) y coral (negativo) */
+  --money-pos: #4ADE80;
+  --money-neg: #F87171;
+  --cat-ingresos: #4ADE80;
+  --cat-gastos: #F87171;
   --cat-prestamos: #D9B96A;
   --cat-ahorros: #9BAEE0;
 
-  /* Paleta neutra por defecto (login) */
-  --section: #B5AB9C; --section-2: #8F877A; --section-ink: #D3CBBE;
-  --section-soft: #2A2723; --section-border: #4A453D;
+  /* Cómo se derivan los tonos de cada sección a partir de su color de acento */
+  --soft-pct: 14%;
+  --border-pct: 35%;
+  --ink-target: #FFFFFF;
+  --ink-pct: 55%;
+
+  /* Paleta de sección por defecto (neutra) */
+  --section: #9CA3AF;
+  --section-2: #6B7280;
+  --section-soft: color-mix(in srgb, var(--section) var(--soft-pct), var(--surface));
+  --section-border: color-mix(in srgb, var(--section) var(--border-pct), var(--surface));
+  --section-ink: color-mix(in srgb, var(--section) var(--ink-pct), var(--ink-target));
+
+  /* Autenticación (inicio de sesión y recuperación): oscuro premium, oro champán */
+  --auth-bg: #0F0F12;
+  --auth-card: #18181D;
+  --auth-card-glass: rgba(24, 24, 29, 0.82);
+  --auth-border: #2A2A32;
+  --auth-text: #F4F4F6;
+  --auth-muted: #9B9BA7;
+  --auth-input-bg: #121216;
+  --auth-accent: #D4AF37;
+  --auth-accent-hover: #E2C25A;
+  --auth-accent-ink: #14110A;
+  --auth-detail: #D4AF37;
+  --auth-glow: rgba(212, 175, 55, 0.12);
+  --auth-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
-[data-theme="dark"] [data-section="dashboard"] {
-  --section: #8B9BDB; --section-2: #AEBAE8; --section-ink: #B9C3F0;
-  --section-soft: #232838; --section-border: #3A4263;
+
+/* ── Modo claro ── */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F4F5F7;
+  --surface: #FFFFFF;
+  --surface-input: #F9FAFB;
+  --border: #E2E8F0;
+  --text: #18181B;
+  --text-muted: #5F6673;
+  --error: #DC2626;
+  --success: #059669;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+
+  --btn-rest-bg: #E5E7EB;
+  --btn-rest-fg: #4B5563;
+  --btn-hover-bg: #D1D5DB;
+  --btn-hover-fg: #18181B;
+  --btn-active-bg: #4B5563;
+  --btn-active-fg: #FFFFFF;
+  --btn-primary-hover: #374151;
+  --btn-ghost-border: #D1D5DB;
+  --on-section: #FFFFFF;
+  --placeholder: #8A919C;
+
+  --chart-text: #5F6673;
+  --chart-grid: #E5E7EB;
+  --chart-legend: #18181B;
+
+  --money-pos: #047857;   /* esmeralda profundo para texto legible sobre blanco */
+  --money-neg: #DC2626;
+  --cat-ingresos: #047857;
+  --cat-gastos: #DC2626;
+  --cat-prestamos: #B7791F;
+  --cat-ahorros: #6B7FC4;
+
+  --soft-pct: 9%;
+  --border-pct: 30%;
+  --ink-target: #000000;
+  --ink-pct: 70%;
+
+  --section: #4B5563;
+  --section-2: #9CA3AF;
+
+  /* Autenticación: alabastro cálido, azul zafiro con detalles en oro viejo */
+  --auth-bg: #F8F7F4;
+  --auth-card: #FFFFFF;
+  --auth-card-glass: rgba(255, 255, 255, 0.9);
+  --auth-border: #E7E3DA;
+  --auth-text: #18181B;
+  --auth-muted: #6B6B73;
+  --auth-input-bg: #FBFAF8;
+  --auth-accent: #1E3A8A;
+  --auth-accent-hover: #172E6E;
+  --auth-accent-ink: #FFFFFF;
+  --auth-detail: #B48A3E;
+  --auth-glow: rgba(30, 58, 138, 0.08);
+  --auth-shadow: 0 24px 60px rgba(30, 58, 138, 0.12), 0 2px 8px rgba(24, 24, 27, 0.05);
 }
-[data-theme="dark"] [data-section="habitos"] {
-  --section: #8FBFA0; --section-2: #B5D7C2; --section-ink: #B4DCC3;
-  --section-soft: #202B25; --section-border: #35503F;
+
+/* ═══════════════ ACENTO POR PESTAÑA ═══════════════
+   Cada elemento con data-section recibe su color y los tonos derivados (suave, borde, tinta). */
+[data-section] {
+  --section-soft: color-mix(in srgb, var(--section) var(--soft-pct), var(--surface));
+  --section-border: color-mix(in srgb, var(--section) var(--border-pct), var(--surface));
+  --section-ink: color-mix(in srgb, var(--section) var(--ink-pct), var(--ink-target));
 }
-[data-theme="dark"] [data-section="finanzas"] {
-  --section: #4FBF97; --section-2: #D9B96A; --section-ink: #8EDDBE;
-  --section-soft: #1F2C27; --section-border: #315247;
-}
-[data-theme="dark"] [data-section="gym"] {
-  --section: #E0937B; --section-2: #EBB3A2; --section-ink: #F0B7A5;
-  --section-soft: #2E2220; --section-border: #5A3B33;
-}
-[data-theme="dark"] [data-section="calendario"] {
-  --section: #A99FD6; --section-2: #C4BCE6; --section-ink: #CBC4EC;
-  --section-soft: #27243A; --section-border: #444064;
-}
-[data-theme="dark"] [data-section="info"],
-[data-theme="dark"] [data-section="cesta"] {
-  --section: #B5AB9C; --section-2: #8F877A; --section-ink: #D3CBBE;
-  --section-soft: #2A2723; --section-border: #4A453D;
-}
+/* Oscuro */
+[data-section="dashboard"] { --section: #8B9CF6; --section-2: #B4BFFA; }  /* índigo lavanda */
+[data-section="habitos"]   { --section: #8FBC9F; --section-2: #B7D8C4; }  /* verde salvia */
+[data-section="finanzas"]  { --section: #4ADE80; --section-2: #F87171; }  /* esmeralda / coral */
+[data-section="gym"]       { --section: #E07A5F; --section-2: #F0A28F; }  /* terracota */
+[data-section="calendario"]{ --section: #A78BFA; --section-2: #C4B5FD; }  /* malva suave */
+[data-section="cesta"]     { --section: #FBBF24; --section-2: #FCD34D; }  /* ámbar dorado */
+[data-section="info"]      { --section: #9CA3AF; --section-2: #6B7280; }  /* gris piedra */
+/* Claro */
+[data-theme="light"] [data-section="dashboard"] { --section: #4F46E5; --section-2: #818CF8; }  /* índigo real */
+[data-theme="light"] [data-section="habitos"]   { --section: #15803D; --section-2: #5BB67E; }  /* verde bosque suave */
+[data-theme="light"] [data-section="finanzas"]  { --section: #059669; --section-2: #DC2626; }  /* esmeralda profundo / carmesí */
+[data-theme="light"] [data-section="gym"]       { --section: #C2410C; --section-2: #EA7A4B; }  /* terracota intenso */
+[data-theme="light"] [data-section="calendario"]{ --section: #7C3AED; --section-2: #A78BFA; }  /* violeta editorial */
+[data-theme="light"] [data-section="cesta"]     { --section: #D97706; --section-2: #F59E0B; }  /* ámbar tostado */
+/* Texto sobre el color de acento sólido (día activo, cabeceras seleccionadas): oscuro donde el blanco no contrasta */
+[data-theme="light"] [data-section="finanzas"],
+[data-theme="light"] [data-section="cesta"] { --on-section: #0A0A0A; }
+[data-theme="light"] [data-section="info"]      { --section: #4B5563; --section-2: #9CA3AF; }  /* gris pizarra */
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -224,23 +237,74 @@ svg {
 .message--error { display: block; color: var(--error); }
 .message--success { display: block; color: var(--success); }
 
-/* ═══════════════ LOGIN ═══════════════ */
+/* ═══════════════ LOGIN Y RECUPERACIÓN (estética editorial premium) ═══════════════
+   Este bloque redefine las variables solo dentro de .login, así que los campos y botones
+   reutilizables adoptan la paleta de autenticación sin tocar el resto de la app. */
 .login {
-  min-height: 100%;
+  --surface: var(--auth-card);
+  --surface-input: var(--auth-input-bg);
+  --border: var(--auth-border);
+  --text: var(--auth-text);
+  --text-muted: var(--auth-muted);
+  --placeholder: var(--auth-muted);
+  --section: var(--auth-accent);
+  --section-soft: color-mix(in srgb, var(--auth-accent) 16%, var(--auth-card));
+  --section-border: var(--auth-border);
+  --btn-rest-bg: var(--auth-input-bg);
+  --btn-rest-fg: var(--auth-muted);
+  --btn-hover-bg: color-mix(in srgb, var(--auth-accent) 12%, var(--auth-input-bg));
+  --btn-hover-fg: var(--auth-text);
+  --btn-active-bg: var(--auth-accent);
+  --btn-active-fg: var(--auth-accent-ink);
+  --btn-primary-hover: var(--auth-accent-hover);
+
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--space-3);
+  overflow: hidden;
+  background: var(--auth-bg);
+  color: var(--auth-text);
 }
-.login__box { width: 100%; max-width: 380px; }
+/* Resplandores suaves de fondo */
+.login::before,
+.login::after {
+  content: '';
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--auth-glow), transparent 68%);
+  pointer-events: none;
+}
+.login::before { top: -180px; left: -160px; }
+.login::after { bottom: -200px; right: -140px; }
+
+.login__tools { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 2; }
+.login__box { position: relative; z-index: 1; width: 100%; max-width: 400px; }
 .login__brand { margin-bottom: var(--space-4); }
-.login__title { font-family: var(--font-title); font-size: 2rem; margin: 0 0 var(--space-1); }
-.login__subtitle { margin: 0; color: var(--text-muted); font-size: 0.95rem; }
+.login__title { font-family: var(--font-title); font-size: 2.1rem; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 var(--space-1); }
+.login__title::after {
+  content: '';
+  display: block;
+  width: 44px;
+  height: 2px;
+  margin-top: 12px;
+  background: var(--auth-detail);
+}
+.login__subtitle { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: 0.95rem; }
 
 .login__card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--auth-card-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--auth-border);
+  border-top: 2px solid var(--auth-detail);
   border-radius: var(--radius);
+  box-shadow: var(--auth-shadow);
   padding: var(--space-4);
 }
 
@@ -248,6 +312,7 @@ svg {
   display: flex;
   gap: 4px;
   background: var(--btn-rest-bg);
+  border: 1px solid var(--auth-border);
   border-radius: var(--radius-sm);
   padding: 4px;
   margin-bottom: var(--space-3);
@@ -278,7 +343,34 @@ svg {
   font-size: 0.85rem;
   text-decoration: none;
 }
-.form__link:hover { color: var(--text); }
+.form__link:hover { color: var(--auth-detail); }
+
+/* Botones pequeños de herramientas (tema / idioma): login, recuperación y cabecera */
+.tool-btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--btn-rest-bg);
+  color: var(--btn-rest-fg);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.tool-btn:hover { background: var(--btn-hover-bg); color: var(--btn-hover-fg); }
+.tool-btn svg { width: 18px; height: 18px; }
+/* Muestra el icono del tema al que se cambiará: sol en oscuro, luna en claro */
+.theme-icon--moon { display: none; }
+[data-theme="light"] .theme-icon--sun { display: none; }
+[data-theme="light"] .theme-icon--moon { display: block; }
 
 /* ═══════════════ LAYOUT PRINCIPAL (CSS GRID) ═══════════════ */
 .app {
@@ -383,6 +475,7 @@ svg {
   padding-right: var(--space-4);
 }
 .topbar__hello { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.topbar__tools { display: flex; align-items: center; gap: 6px; }
 .topbar__basket { width: 34px; height: 34px; border-radius: var(--radius-sm); }
 .topbar__basket svg { width: 18px; height: 18px; }
 
@@ -447,7 +540,7 @@ svg {
   width: 100%;
   margin-top: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--section), var(--section-2));
+  background: var(--section);
 }
 .view__desc { color: var(--text-muted); margin: var(--space-2) 0 var(--space-3); line-height: 1.6; }
 
@@ -455,8 +548,9 @@ svg {
 .card {
   background: var(--surface);
   border: 1px solid var(--section-border);
-  border-top: 3px solid var(--section);
+  border-top: 2px solid var(--section);
   border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
   padding: var(--space-3);
   margin-bottom: var(--space-3);
 }
@@ -473,7 +567,9 @@ svg {
 
 .empty-note { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
 
-/* ═══════════════ SELECTOR DE TEMA ═══════════════ */
+/* ═══════════════ PREFERENCIAS (tema e idioma) ═══════════════ */
+.prefs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
+.prefs__label { margin: 0 0 var(--space-1); font-size: 0.8rem; color: var(--text-muted); }
 .card__text { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 0.9rem; }
 
 .theme-switch {
@@ -741,7 +837,7 @@ th.matrix__name { background: var(--section-soft); color: var(--section-ink); fo
 .modal__box {
   background: var(--surface);
   border: 1px solid var(--section-border);
-  border-top: 3px solid var(--section);
+  border-top: 2px solid var(--section);
   border-radius: var(--radius);
   padding: var(--space-4);
   width: 100%;
@@ -1241,32 +1337,134 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
   .finance-board__half { grid-column: auto; }
 }
 
-@media (max-width: 700px) {
+/* ═══════════════ SUB-PESTAÑAS (controles segmentados; solo se ven en móvil) ═══════════════ */
+.subtabs { display: none; }
+
+/* Columnas fijas al deslizar tablas anchas */
+.gym-table--plan th:nth-child(1),
+.gym-table--plan td:nth-child(1) { position: sticky; left: 0; z-index: 2; width: 40px; min-width: 40px; }
+.gym-table--plan th:nth-child(3),
+.gym-table--plan td:nth-child(3) { position: sticky; left: 40px; z-index: 2; }
+.gym-table--plan td:nth-child(1),
+.gym-table--plan td:nth-child(3) { background: var(--surface); }
+.gym-table--compact th:first-child,
+.gym-table--compact td:first-child { position: sticky; left: 0; z-index: 2; }
+.gym-table--compact td:first-child { background: var(--surface); }
+.sched__corner,
+.sched__times { position: sticky; left: 0; z-index: 2; background: var(--surface); }
+
+/* ═══════════════ RESPONSIVE (MÓVIL, MENOS DE 768 PX) ═══════════════ */
+@media (max-width: 768px) {
+  :root { --topbar-h: 56px; }
+
+  html, body { overflow-x: hidden; }
+
   .app {
     grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: var(--topbar-h) minmax(0, 1fr);
     grid-template-areas:
       "header"
-      "main"
-      "aside";
+      "main";
   }
+
+  /* Cabecera compacta: logo · mes/año · cesta · tema, en una sola fila */
   .topbar {
     grid-template-columns: auto 1fr auto;
-    grid-template-areas:
-      "logo main user"
-      "period period period";
-    padding-top: var(--space-2);
+    grid-template-areas: "logo period user";
+    column-gap: 6px;
+    padding: 0 10px;
   }
-  .topbar__period { padding: var(--space-2) var(--space-2) var(--space-2); }
-  .topbar__logo { margin-left: var(--space-2); }
-  .topbar__main { padding-left: var(--space-2); }
-  .topbar__greeting { font-size: 1rem; }
-  .topbar__user { padding-right: var(--space-2); }
+  .topbar__logo { width: 36px; height: 36px; justify-self: start; }
+  .topbar__main,
+  .topbar__hello { display: none; }
+  .topbar__period { padding: 0; gap: 6px; justify-content: flex-start; }
+  .period__label { display: none; }
+  .period__select { padding: 6px 4px; font-size: 0.78rem; max-width: 96px; }
+  #period-year { max-width: 70px; }
+  .tool-btn,
+  .topbar__basket { min-width: 32px; width: 32px; height: 32px; padding: 0; }
+  .topbar__tools { gap: 4px; }
+  .topbar__user { padding-right: 0; }
 
-  .sidebar { border-right: none; border-top: 1px solid var(--border); padding: var(--space-1) 0; }
-  .sidebar__nav { flex-direction: row; justify-content: space-around; }
+  /* Barra de navegación inferior fija */
+  .sidebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+    padding: 0 8px env(safe-area-inset-bottom, 0px);
+    display: flex;
+    align-items: center;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    z-index: 100;
+  }
+  .sidebar__nav { flex-direction: row; justify-content: space-around; width: 100%; gap: 0; }
+  .sidebar__btn { width: 52px; height: 44px; }
   .sidebar__btn::after { display: none; }
 
-  .content { padding: var(--space-3) var(--space-2); }
+  .content {
+    padding: var(--space-2) 12px calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px);
+    overflow-x: hidden;
+  }
+  .view__title { font-size: 1.25rem; }
+  .view__desc,
+  .gym-head__desc { display: none; }
+  .gym-head { margin-bottom: 0; }
+  .card { padding: var(--space-2) 14px; }
   .stats { gap: var(--space-3); }
+  .chart-box { height: 230px; }
+  .chart-box--donut { height: 210px; }
+
+  /* Sub-pestañas: solo se ve el bloque activo, con scroll interno si no cabe */
+  .subtabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 var(--space-2);
+    padding: 4px;
+    overflow-x: auto;
+    background: var(--btn-rest-bg);
+    border-radius: var(--radius-sm);
+    scrollbar-width: none;
+  }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .subtabs__btn {
+    flex: 1 0 auto;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--btn-rest-fg);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .subtabs__btn--active { background: var(--btn-active-bg); color: var(--btn-active-fg); }
+  .pane--off { display: none !important; }
+  [data-pane] {
+    max-height: calc(100vh - var(--topbar-h) - var(--tabbar-h) - 120px);
+    max-height: calc(100dvh - var(--topbar-h) - var(--tabbar-h) - 120px);
+    overflow-y: auto;
+  }
+  .check-list,
+  .events,
+  .movements,
+  .history,
+  .detail__list,
+  .dash-events { max-height: none; }
+
+  /* Tablas anchas: deslizan dentro de su contenedor, con la primera columna fija */
+  .matrix__name { min-width: 112px; }
+  .gym-table--plan th:nth-child(2),
+  .gym-table--plan td:nth-child(2) { display: none; }
+  .sched-wrap { max-height: none; }
+  .gym-ex__ref { max-width: 150px; }
+  .week-actions { justify-content: flex-start; }
+
+  .modal__box { max-height: 90vh; max-height: 90dvh; padding: var(--space-3); }
+  .toast { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px); }
 }
