@@ -546,6 +546,7 @@ svg {
 
 /* ═══════════════ TARJETAS Y ESTADÍSTICAS ═══════════════ */
 .card {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--section-border);
   border-top: 2px solid var(--section);
@@ -1315,30 +1316,27 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
 /* ═══════════════ RESPONSIVE (MÓVIL) ═══════════════ */
 @media (max-width: 1100px) {
   .cal-board {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "month"
       "events"
       "week";
   }
-  .gym-board { grid-template-columns: 1fr; }
+  .gym-board { grid-template-columns: minmax(0, 1fr); }
   .gym-board__plan,
   .gym-board__side,
   .gym-board__full,
   .gym-board__half { grid-column: auto; }
-  .imc { grid-template-columns: 1fr; }
+  .imc { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 1000px) {
-  .dash-board { grid-template-columns: 1fr; }
-  .habits-board { grid-template-columns: 1fr; }
-  .finance-board { grid-template-columns: 1fr; }
+  .dash-board { grid-template-columns: minmax(0, 1fr); }
+  .habits-board { grid-template-columns: minmax(0, 1fr); }
+  .finance-board { grid-template-columns: minmax(0, 1fr); }
   .finance-board__third,
   .finance-board__half { grid-column: auto; }
 }
-
-/* ═══════════════ SUB-PESTAÑAS (controles segmentados; solo se ven en móvil) ═══════════════ */
-.subtabs { display: none; }
 
 /* Columnas fijas al deslizar tablas anchas */
 .gym-table--plan th:nth-child(1),
@@ -1353,22 +1351,56 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
 .sched__corner,
 .sched__times { position: sticky; left: 0; z-index: 2; background: var(--surface); }
 
-/* ═══════════════ RESPONSIVE (MÓVIL, MENOS DE 768 PX) ═══════════════ */
+/* ═══════════════ INDICADOR DE SINCRONIZACIÓN, CESTA Y CATÁLOGO ═══════════════ */
+.sync { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+.sync__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+.sync[data-state="saving"] .sync__dot { background: var(--cat-prestamos); animation: sync-pulse 1s ease-in-out infinite; }
+.sync[data-state="error"] { color: var(--error); }
+.sync[data-state="error"] .sync__dot { background: var(--error); }
+@keyframes sync-pulse { 50% { opacity: 0.3; } }
+
+.check-row__label--done { text-decoration: line-through; color: var(--text-muted); }
+
+.picker { max-height: 260px; }
+.picker__group { margin: 8px 0 0; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--section-ink); }
+.picker__group:first-child { margin-top: 0; }
+.picker__row { display: flex; align-items: stretch; gap: 6px; }
+.picker__row .picker__item { flex: 1; min-width: 0; }
+.picker__remove {
+  width: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.picker__remove:hover { color: var(--money-neg); border-color: var(--money-neg); }
+
+/* ═══════════════ RESPONSIVE (MÓVIL, MENOS DE 768 PX) ═══════════════
+   Flujo vertical continuo: las tarjetas de cada página se apilan en una sola columna y
+   se desplaza la página entera (scroll natural). Las tablas anchas deslizan solo en horizontal. */
 @media (max-width: 768px) {
   :root { --topbar-h: 56px; }
 
-  html, body { overflow-x: hidden; }
+  html { height: auto; overflow-x: hidden; }
+  body { height: auto; min-height: 100vh; min-height: 100dvh; }
 
   .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: var(--topbar-h) minmax(0, 1fr);
-    grid-template-areas:
-      "header"
-      "main";
+    display: block;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
-  /* Cabecera compacta: logo · mes/año · cesta · tema, en una sola fila */
+  /* Cabecera compacta y fija arriba: logo · mes/año · sincronización · tema · cesta */
   .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    height: var(--topbar-h);
     grid-template-columns: auto 1fr auto;
     grid-template-areas: "logo period user";
     column-gap: 6px;
@@ -1383,8 +1415,9 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
   #period-year { max-width: 70px; }
   .tool-btn,
   .topbar__basket { min-width: 32px; width: 32px; height: 32px; padding: 0; }
-  .topbar__tools { gap: 4px; }
+  .topbar__tools { gap: 6px; }
   .topbar__user { padding-right: 0; }
+  .sync__label { display: none; }
 
   /* Barra de navegación inferior fija */
   .sidebar {
@@ -1405,9 +1438,10 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
   .sidebar__btn { width: 52px; height: 44px; }
   .sidebar__btn::after { display: none; }
 
+  /* El contenido ya no es un contenedor con scroll propio: la página entera se desplaza */
   .content {
+    overflow: visible;
     padding: var(--space-2) 12px calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px);
-    overflow-x: hidden;
   }
   .view__title { font-size: 1.25rem; }
   .view__desc,
@@ -1418,50 +1452,28 @@ button.calendar__day--selected:hover { outline: 2px solid var(--section); outlin
   .chart-box { height: 230px; }
   .chart-box--donut { height: 210px; }
 
-  /* Sub-pestañas: solo se ve el bloque activo, con scroll interno si no cabe */
-  .subtabs {
-    display: flex;
-    gap: 4px;
-    margin: 0 0 var(--space-2);
-    padding: 4px;
-    overflow-x: auto;
-    background: var(--btn-rest-bg);
-    border-radius: var(--radius-sm);
-    scrollbar-width: none;
-  }
-  .subtabs::-webkit-scrollbar { display: none; }
-  .subtabs__btn {
-    flex: 1 0 auto;
-    padding: 8px 14px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--btn-rest-fg);
-    font-family: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .subtabs__btn--active { background: var(--btn-active-bg); color: var(--btn-active-fg); }
-  .pane--off { display: none !important; }
-  [data-pane] {
-    max-height: calc(100vh - var(--topbar-h) - var(--tabbar-h) - 120px);
-    max-height: calc(100dvh - var(--topbar-h) - var(--tabbar-h) - 120px);
-    overflow-y: auto;
-  }
+  /* Sin alturas fijas ni listas con scroll interno */
   .check-list,
   .events,
   .movements,
   .history,
   .detail__list,
-  .dash-events { max-height: none; }
+  .dash-events,
+  .sched-wrap { max-height: none; }
 
-  /* Tablas anchas: deslizan dentro de su contenedor, con la primera columna fija */
+  /* Tablas anchas: solo desplazamiento horizontal interno; el vertical lo lleva la página */
+  .matrix-wrap,
+  .table-wrap,
+  .sched-wrap {
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
   .matrix__name { min-width: 112px; }
   .gym-table--plan th:nth-child(2),
   .gym-table--plan td:nth-child(2) { display: none; }
-  .sched-wrap { max-height: none; }
   .gym-ex__ref { max-width: 150px; }
   .week-actions { justify-content: flex-start; }
 

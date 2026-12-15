@@ -104,6 +104,7 @@
       <section class="topbar__user">
         <p class="topbar__hello"><span data-i18n="ui.welcome">Welcome,</span> <span id="greeting-name" class="topbar__name"></span></p>
         <section class="topbar__tools">
+          <span id="sync-status" class="sync" data-state="synced" role="status" aria-live="polite"><span class="sync__dot"></span><span id="sync-label" class="sync__label">Sincronizado</span></span>
           <button type="button" class="tool-btn" data-theme-toggle aria-label="Cambiar tema" title="Cambiar tema" data-i18n-title="ui.cambiar_tema" data-i18n-aria="ui.cambiar_tema"><svg class="theme-icon theme-icon--sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
           <button type="button" class="topbar__basket" data-view="cesta" aria-label="Cesta de productos" title="Cesta de productos" data-i18n-title="ui.cesta_de_productos" data-i18n-aria="ui.cesta_de_productos">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>
@@ -141,10 +142,6 @@
         <h2 class="view__title" data-i18n="ui.dashboard">Dashboard</h2>
         <p class="view__desc" data-i18n="ui.resumen_rapido_de_tu_dia">Resumen rápido de tu día.</p>
 
-        <nav class="subtabs" data-subtabs aria-label="Secciones del dashboard" data-i18n-aria="ui.secciones_del_dashboard">
-          <button type="button" class="subtabs__btn subtabs__btn--active" data-pane-target="hoy" data-i18n="ui.hoy">Hoy</button>
-          <button type="button" class="subtabs__btn" data-pane-target="mes" data-i18n="ui.mes">Mes</button>
-        </nav>
 
         <section class="dash-board">
 
@@ -193,12 +190,6 @@
         <h2 class="view__title" data-i18n="ui.track_de_habitos">Track de hábitos</h2>
         <p id="habit-period-label" class="view__desc"></p>
 
-        <nav class="subtabs" data-subtabs aria-label="Secciones de hábitos" data-i18n-aria="ui.secciones_de_habitos">
-          <button type="button" class="subtabs__btn subtabs__btn--active" data-pane-target="habitos" data-i18n="ui.habitos">Hábitos</button>
-          <button type="button" class="subtabs__btn" data-pane-target="objetivos" data-i18n="ui.objetivos">Objetivos</button>
-          <button type="button" class="subtabs__btn" data-pane-target="resumen" data-i18n="ui.resumen">Resumen</button>
-          <button type="button" class="subtabs__btn" data-pane-target="matriz" data-i18n="ui.matriz">Matriz</button>
-        </nav>
 
         <section class="habits-board">
 
@@ -264,11 +255,6 @@
         <h2 class="view__title" data-i18n="ui.finanzas">Finanzas</h2>
         <p id="finance-period-label" class="view__desc"></p>
 
-        <nav class="subtabs" data-subtabs aria-label="Secciones de finanzas" data-i18n-aria="ui.secciones_de_finanzas">
-          <button type="button" class="subtabs__btn subtabs__btn--active" data-pane-target="movs" data-i18n="ui.movimientos">Movimientos</button>
-          <button type="button" class="subtabs__btn" data-pane-target="graficos" data-i18n="ui.graficos">Gráficos</button>
-          <button type="button" class="subtabs__btn" data-pane-target="resumen" data-i18n="ui.resumen">Resumen</button>
-        </nav>
 
         <section class="finance-board">
 
@@ -345,15 +331,8 @@
         <h2 class="view__title" data-i18n="ui.gym_tracker">Gym tracker</h2>
         <header class="gym-head">
           <p class="view__desc gym-head__desc" data-i18n="ui.estadisticas_de_tus_entrenamientos_y">Estadísticas de tus entrenamientos y control semanal</p>
-          <button type="button" id="gym-clear-sample" class="btn btn--ghost btn--small" hidden data-i18n="ui.borrar_datos_de_ejemplo">Borrar datos de ejemplo</button>
         </header>
 
-        <nav class="subtabs" data-subtabs aria-label="Secciones del gym" data-i18n-aria="ui.secciones_del_gym">
-          <button type="button" class="subtabs__btn subtabs__btn--active" data-pane-target="plan" data-i18n="ui.plan">Plan</button>
-          <button type="button" class="subtabs__btn" data-pane-target="historial" data-i18n="ui.historial">Historial</button>
-          <button type="button" class="subtabs__btn" data-pane-target="cardio" data-i18n="ui.cardio">Cardio</button>
-          <button type="button" class="subtabs__btn" data-pane-target="cuerpo" data-i18n="ui.cuerpo">Cuerpo</button>
-        </nav>
 
         <section class="gym-board">
 
@@ -469,11 +448,6 @@
         <h2 class="view__title" data-i18n="ui.calendario">Calendario</h2>
         <p class="view__desc" data-i18n="ui.los_dias_con_habitos_registrados_apa">Los días con hábitos registrados aparecen resaltados en lavanda; los que tienen movimientos de dinero llevan un punto.</p>
 
-        <nav class="subtabs" data-subtabs aria-label="Secciones del calendario" data-i18n-aria="ui.secciones_del_calendario">
-          <button type="button" class="subtabs__btn subtabs__btn--active" data-pane-target="mes" data-i18n="ui.calendario">Calendario</button>
-          <button type="button" class="subtabs__btn" data-pane-target="eventos" data-i18n="ui.eventos">Eventos</button>
-          <button type="button" class="subtabs__btn" data-pane-target="horario" data-i18n="ui.horario">Horario</button>
-        </nav>
 
         <section class="cal-board">
 
@@ -565,7 +539,11 @@
       <section id="view-cesta" class="view" data-section="cesta">
         <h2 class="view__title" data-i18n="ui.cesta_de_productos">Cesta de productos</h2>
         <article class="card">
-          <p class="empty-note" data-i18n="ui.tu_cesta_esta_vacia_por_ahora">Tu cesta está vacía por ahora.</p>
+          <section id="wish-list" class="check-list"></section>
+          <form id="wish-form" class="add-row">
+            <input id="wish-input" class="field__input field__input--grow" type="text" maxlength="80" placeholder="+ Añadir artículo..." aria-label="Nuevo artículo" data-i18n-placeholder="wish.placeholder" data-i18n-aria="wish.new_aria" />
+            <button type="submit" class="btn btn--ghost" data-i18n="ui.anadir">Añadir</button>
+          </form>
         </article>
       </section>
 

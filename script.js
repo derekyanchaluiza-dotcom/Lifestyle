@@ -5,7 +5,30 @@ const SUPABASE_ANON_KEY = "sb_publishable_fMl9t_40foHczMLT2yS2QA_mpKbIPkG";
 const { createClient } = supabase;
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// Cualquier escritura (insert / update / upsert / delete) pasa por track(): alimenta el indicador "Guardando… / Sincronizado"
+(function trackWrites() {
+  try {
+    const proto = Object.getPrototypeOf(client.from('_'));
+    ['insert', 'update', 'upsert', 'delete'].forEach(method => {
+      const original = proto[method];
+      if (typeof original !== 'function') return;
+      proto[method] = function () {
+        const builder = original.apply(this, arguments);
+        const originalThen = builder.then;
+        builder.then = function (onFulfilled, onRejected) {
+          return track(originalThen.call(builder)).then(onFulfilled, onRejected);
+        };
+        return builder;
+      };
+    });
+  } catch (e) { /* sin indicador de guardado: la app sigue funcionando igual */ }
+})();
+
 let currentUserId = null;
+let settings = null;          // fila de user_settings (nube + caché)
+let wishlist = [];            // cesta de productos
+let syncPending = 0;          // escrituras en curso
+let syncLastFailed = false;   // la última operación terminó con error
 
 // Gráficos (se guardan para poder destruirlos y redibujarlos)
 let chartMensual = null;
@@ -102,7 +125,7 @@ function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function applyTheme(theme, redraw) {
+function applyTheme(theme, redraw, persist) {
   document.documentElement.setAttribute('data-theme', theme);
   try { localStorage.setItem('theme', theme); } catch (e) { /* sin almacenamiento: no pasa nada */ }
 
@@ -118,17 +141,19 @@ function applyTheme(theme, redraw) {
     if (financeData.year) renderFinanzas();
     if (gymState) renderGymCardio();
   }
+
+  if (persist && currentUserId && settings && settings.theme !== theme) saveSettings({ theme });
 }
 
 // Selector de la pestaña Información (Oscuro / Claro)
 document.querySelectorAll('[data-theme-value]').forEach(btn => {
-  btn.addEventListener('click', () => applyTheme(btn.dataset.themeValue, true));
+  btn.addEventListener('click', () => applyTheme(btn.dataset.themeValue, true, true));
 });
 
 // Interruptor rápido (cabecera y pantalla de acceso): alterna entre oscuro y claro
 document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
   btn.addEventListener('click', () => {
-    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true, true);
   });
 });
 
@@ -221,31 +246,48 @@ $('forgot-form').addEventListener('submit', async (e) => {
 // Cerrar sesión
 $('logout-btn').addEventListener('click', async () => {
   await client.auth.signOut();
+  leaveApp();
+});
+
+// Limpia el estado en memoria y la caché local del usuario y vuelve a la pantalla de acceso
+function leaveApp() {
+  if (!currentUserId && appView.hidden) return;
+  if (currentUserId) {
+    try { ['settings', 'gym', 'calendar', 'wishlist'].forEach(n => localStorage.removeItem(cacheKey(n))); } catch (e) { /* nada que limpiar */ }
+  }
   currentUserId = null;
+  settings = null;
+  wishlist = [];
   gymState = null;
   gymDrafts = {};
+  gymDirty = new Set();
   finSubtypes = null;
   eventosDia = {};
   eventosAnuales = {};
   horarioSemanal = {};
+  lastModel = null;
+  financeData = { year: 0, month: 0, rows: [] };
+  habitData = { year: 0, month: 0, habits: [], logs: new Map(), objectives: [] };
+  dashToday = { hab: 0, obj: 0, calif: 0 };
   clearInterval(dashTimer);
   appView.hidden = true;
   loginView.hidden = false;
   document.querySelectorAll('.form').forEach(f => f.reset());
   activateForm('login-form');
-});
+}
 
 // Pasar de la vista de login a la aplicación
 function enterApp(user) {
+  if (currentUserId === user.id && !appView.hidden) return;   // ya estamos dentro (onAuthStateChange puede repetir el aviso)
   currentUserId = user.id;
   loginView.hidden = true;
   appView.hidden = false;
   setView('dashboard');
   loadProfile(user.email);
-  loadSubtypes();
-  loadCalendarData();
+  hydrateFromCache();   // ajustes, gym, agenda y cesta al instante desde la caché local
   renderDashCalendar();
-  renderSchedule();   // número de semana y bloques, en el idioma activo
+  renderSchedule();     // número de semana y bloques, en el idioma activo
+  renderWishlist();
   clearInterval(dashTimer);
   dashTimer = setInterval(renderDashCalendar, 60000);
   const { year, month } = getPeriod();
@@ -253,6 +295,7 @@ function enterApp(user) {
   loadHabitos().then(loadDashboardHabits);
   loadFinanzas();
   initGym();
+  syncFromCloud();      // y después se descarga la versión de la nube y se repinta
 }
 
 // ═══════════════ 4. NAVEGACIÓN ENTRE SECCIONES ═══════════════
@@ -275,6 +318,7 @@ function setView(name) {
 
   if (name === 'calendario') renderCalendar();
   $('app-view').querySelector('.content').scrollTop = 0;
+  window.scrollTo(0, 0);   // en móvil el que se desplaza es la página entera
 }
 
 // Cualquier elemento con data-view (logo, cesta, botones laterales, atajos del dashboard)
@@ -1323,30 +1367,21 @@ function defaultMovementDate() {
   return (today >= first && today <= last) ? today : first;
 }
 
-// ── Subtipos personalizados (por usuario, en localStorage) ──
-function subtypesKey() { return 'lifestyle.finance.subtypes.' + currentUserId; }
-
+// ── Subtipos personalizados (por usuario; se guardan en user_settings.fin_subtypes) ──
 function loadSubtypes() {
   const base = JSON.parse(JSON.stringify(SUBCLASES));   // valores por defecto
-  try {
-    const saved = JSON.parse(localStorage.getItem(subtypesKey()));
-    if (saved && typeof saved === 'object') {
-      FIN_CATEGORIES.forEach(c => {
-        if (Array.isArray(saved[c])) base[c] = saved[c].filter(x => typeof x === 'string' && x.trim() !== '');
-      });
-    }
-  } catch (e) { /* se usan los valores por defecto */ }
+  const saved = settings && settings.fin_subtypes;
+  if (saved && typeof saved === 'object') {
+    FIN_CATEGORIES.forEach(c => {
+      if (Array.isArray(saved[c])) base[c] = saved[c].filter(x => typeof x === 'string' && x.trim() !== '');
+    });
+  }
   finSubtypes = base;
 }
 
 function saveSubtypes() {
-  try {
-    localStorage.setItem(subtypesKey(), JSON.stringify(finSubtypes));
-    return true;
-  } catch (e) {
-    showMessage($('subtype-message'), t('sub.save_err'), 'error');
-    return false;
-  }
+  saveSettings({ fin_subtypes: finSubtypes });
+  return true;
 }
 
 function subtypesFor(clase) {
@@ -1505,6 +1540,308 @@ modalForm.addEventListener('submit', async (e) => {
   await loadFinanzas();
 });
 
+// ═══════════════ 11a. SINCRONIZACIÓN CON SUPABASE + CACHÉ LOCAL ═══════════════
+// Supabase es la fuente de verdad. localStorage solo es una caché de lectura rápida:
+// al entrar se pinta lo guardado en la caché y enseguida se descarga y se repinta la versión de la nube.
+function cacheKey(name) { return 'lifestyle.cache.' + name + '.' + currentUserId; }
+function cacheGet(name) { try { return JSON.parse(localStorage.getItem(cacheKey(name))); } catch (e) { return null; } }
+function cacheSet(name, data) { try { localStorage.setItem(cacheKey(name), JSON.stringify(data)); } catch (e) { /* caché llena: no pasa nada */ } }
+
+function newId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+// Indicador discreto de estado: saving | synced | error
+function setSync(state) {
+  const el = $('sync-status');
+  if (!el) return;
+  el.dataset.state = state;
+  const label = t('sync.' + state);
+  $('sync-label').textContent = label;
+  el.title = label;
+}
+
+function track(promise) {
+  syncPending++;
+  setSync('saving');
+  return Promise.resolve(promise)
+    .then(
+      res => { syncLastFailed = !!(res && res.error); return res; },
+      err => { syncLastFailed = true; return { data: null, error: err instanceof Error ? err : new Error(String(err)) }; }
+    )
+    .finally(() => {
+      syncPending--;
+      if (syncPending === 0) setSync(syncLastFailed ? 'error' : 'synced');
+    });
+}
+
+// Espera una escritura y avisa si falla (el indicador ya lo gestiona track)
+async function cloud(promise) {
+  const res = await promise;
+  if (res && res.error) showToast(t('err.sync', { msg: res.error.message }));
+  return res || {};
+}
+
+function saveSettings(patch) {
+  settings = Object.assign({}, settings, patch);
+  cacheSet('settings', settings);
+  return cloud(client.from('user_settings').upsert(Object.assign({ user_id: currentUserId }, patch), { onConflict: 'user_id' }));
+}
+
+function applySettingsToUi(s) {
+  if (!s) return;
+  if (s.theme && s.theme !== document.documentElement.getAttribute('data-theme')) applyTheme(s.theme, true, false);
+  if (s.lang && s.lang !== getLang()) setLang(s.lang);
+}
+
+// Descarga todas las filas de un usuario (pagina de 1000 en 1000)
+async function fetchAll(table, columns, orders) {
+  const out = [];
+  const size = 1000;
+  for (let from = 0; ; from += size) {
+    let q = client.from(table).select(columns).eq('user_id', currentUserId);
+    orders.forEach(o => { q = q.order(o, { ascending: true }); });
+    const { data, error } = await q.range(from, from + size - 1);
+    if (error) return { data: null, error };
+    out.push(...data);
+    if (data.length < size) break;
+  }
+  return { data: out, error: null };
+}
+
+async function bulkWrite(table, rows, onConflict) {
+  for (let i = 0; i < rows.length; i += 500) {
+    const res = await cloud(client.from(table).upsert(rows.slice(i, i + 500), { onConflict }));
+    if (res.error) return false;
+  }
+  return true;
+}
+
+// ── Caché → memoria (antes de que llegue la nube) ──
+function hydrateFromCache() {
+  settings = cacheGet('settings');
+  loadSubtypes();
+  const g = cacheGet('gym');
+  gymState = (g && Array.isArray(g.catalog)) ? g : emptyGymState();
+  const c = cacheGet('calendar');
+  eventosDia = (c && c.dia) || {};
+  eventosAnuales = (c && c.anual) || {};
+  horarioSemanal = (c && c.horario) || {};
+  wishlist = cacheGet('wishlist') || [];
+  applySettingsToUi(settings);
+}
+
+// ── Datos antiguos de localStorage (versión anterior de la app): se suben una sola vez ──
+function readLegacyLocal(userId) {
+  const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : null;
+  let dia = obj(get('lifestyle.eventosDia.' + userId));
+  if (!dia) dia = obj(get('lifestyle.events.' + userId));   // formato todavía anterior
+  return {
+    gym: obj(get('lifestyle.gym.' + userId)),
+    subtypes: obj(get('lifestyle.finance.subtypes.' + userId)),
+    dia,
+    anual: obj(get('lifestyle.eventosAnuales.' + userId)),
+    horario: obj(get('lifestyle.horarioSemanal.' + userId))
+  };
+}
+
+// Usuario nuevo en la nube: catálogo base + valores por defecto (+ migración de lo que hubiera en localStorage)
+async function initializeCloudUser(row) {
+  const userId = currentUserId;
+  const legacy = readLegacyLocal(userId);
+  const lg = (legacy.gym && legacy.gym.version === 1) ? legacy.gym : null;
+
+  const catalog = GYM_CATALOG.map((e, i) => Object.assign({}, e, { pos: i + 1 }));
+  if (lg) (lg.customExercises || []).forEach(x => catalog.push(Object.assign({}, x, { pos: catalog.length + 1 })));
+  const sessions = (lg && !lg.sample) ? (lg.sessions || {}) : {};   // los datos de ejemplo antiguos no se suben
+  const cardio = (lg && !lg.sample) ? (lg.cardio || {}) : {};
+
+  const catRows = catalog.map(e => ({
+    user_id: userId, id: e.id, nombre: e.nombre, grupo: e.grupo, img: e.img || null,
+    es_personalizado: String(e.id).indexOf('custom-') === 0, pos: e.pos
+  }));
+  const sesRows = Object.keys(sessions).filter(f => sessions[f] && Array.isArray(sessions[f].rows) && sessions[f].rows.length > 0).map(f => ({
+    user_id: userId, fecha: f, n: sessionSeriesCount(sessions[f]), rows: sessions[f].rows
+  }));
+  const carRows = [];
+  Object.keys(cardio).forEach(f => (cardio[f] || []).forEach(e => {
+    if (e && e.km > 0 && e.min > 0) carRows.push({ user_id: userId, id: String(e.id || uid()), fecha: f, distancia_km: e.km, tiempo_min: e.min });
+  }));
+
+  const evRows = [];
+  const dia = legacy.dia || {};
+  Object.keys(dia).forEach(f => (Array.isArray(dia[f]) ? dia[f] : []).forEach(e => {
+    if (e && e.title) evRows.push({ user_id: userId, id: String(e.id || uid()), kind: 'dia', fecha: f, md: null, hora: e.time || null, inicio: null, fin: null, titulo: e.title });
+  }));
+  const anual = legacy.anual || {};
+  Object.keys(anual).forEach(k => (Array.isArray(anual[k]) ? anual[k] : []).forEach(e => {
+    if (e && e.title) evRows.push({ user_id: userId, id: String(e.id || uid()), kind: 'anual', fecha: null, md: k, hora: e.time || null, inicio: null, fin: null, titulo: e.title });
+  }));
+  const horario = legacy.horario || {};
+  Object.keys(horario).forEach(f => (Array.isArray(horario[f]) ? horario[f] : []).forEach(a => {
+    if (a && a.title && a.start && a.end) evRows.push({ user_id: userId, id: String(a.id || uid()), kind: 'horario', fecha: f, md: null, hora: null, inicio: a.start, fin: a.end, titulo: a.title });
+  }));
+
+  const settingsRow = {
+    user_id: userId,
+    theme: (row && row.theme) || document.documentElement.getAttribute('data-theme') || 'dark',
+    lang: (row && row.lang) || getLang(),
+    imc: (row && row.imc) || (lg && lg.imc) || null,
+    fin_subtypes: (row && row.fin_subtypes) || legacy.subtypes || null,
+    initialized: true
+  };
+
+  const ok = (await Promise.all([
+    bulkWrite('gym_catalog', catRows, 'user_id,id'),
+    bulkWrite('gym_sessions', sesRows, 'user_id,fecha'),
+    bulkWrite('gym_cardio', carRows, 'user_id,id'),
+    bulkWrite('calendar_events', evRows, 'user_id,id')
+  ])).every(Boolean);
+  // Solo se marca como inicializado si todo se subió: si falla, se reintenta en el próximo inicio de sesión
+  if (ok) await cloud(client.from('user_settings').upsert(settingsRow, { onConflict: 'user_id' }));
+  else settingsRow.initialized = false;
+
+  return { settings: settingsRow, tables: { cat: catRows, ses: sesRows, car: carRows, ev: evRows, wish: [] } };
+}
+
+// Filas de la base de datos → estructuras que usa la interfaz
+function buildCloudData(row, tb) {
+  const catalog = (tb.cat || []).map(r => ({ id: r.id, nombre: r.nombre, grupo: r.grupo, img: r.img || undefined, pos: r.pos }));
+
+  const sessions = {};
+  (tb.ses || []).forEach(r => { sessions[r.fecha] = { n: r.n, rows: Array.isArray(r.rows) ? r.rows : [] }; });
+
+  const cardio = {};
+  (tb.car || []).forEach(r => {
+    if (!cardio[r.fecha]) cardio[r.fecha] = [];
+    cardio[r.fecha].push({ id: r.id, km: Number(r.distancia_km), min: Number(r.tiempo_min) });
+  });
+
+  const dia = {}, anual = {}, horario = {};
+  (tb.ev || []).forEach(r => {
+    if (r.kind === 'dia') (dia[r.fecha] = dia[r.fecha] || []).push({ id: r.id, time: r.hora || '', title: r.titulo });
+    else if (r.kind === 'anual') (anual[r.md] = anual[r.md] || []).push({ id: r.id, time: r.hora || '', title: r.titulo });
+    else if (r.kind === 'horario') (horario[r.fecha] = horario[r.fecha] || []).push({ id: r.id, start: r.inicio, end: r.fin, title: r.titulo });
+  });
+
+  return {
+    gym: { catalog, sessions, cardio, imc: row.imc || null },
+    cal: { dia, anual, horario },
+    wishlist: (tb.wish || []).map(r => ({ id: r.id, nombre: r.nombre, comprado: !!r.comprado }))
+  };
+}
+
+async function syncFromCloud() {
+  const userId = currentUserId;
+  const res = await track(Promise.all([
+    client.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
+    fetchAll('gym_catalog', 'id,nombre,grupo,img,pos', ['pos', 'created_at']),
+    fetchAll('gym_sessions', 'fecha,n,rows', ['fecha']),
+    fetchAll('gym_cardio', 'id,fecha,distancia_km,tiempo_min', ['created_at', 'id']),
+    fetchAll('calendar_events', 'id,kind,fecha,md,hora,inicio,fin,titulo', ['created_at', 'id']),
+    fetchAll('wishlist_items', 'id,nombre,comprado', ['created_at'])
+  ]).then(list => ({ data: list, error: (list.find(r => r && r.error) || {}).error || null })));
+
+  if (userId !== currentUserId) return;   // se cerró sesión mientras tanto
+  if (res.error) { showToast(t('err.sync_load', { msg: res.error.message })); return; }
+
+  const [setRes, catRes, sesRes, carRes, evRes, wishRes] = res.data;
+  let row = setRes.data;
+  let tables = { cat: catRes.data, ses: sesRes.data, car: carRes.data, ev: evRes.data, wish: wishRes.data };
+
+  if (!row || !row.initialized) {
+    const init = await initializeCloudUser(row);
+    if (userId !== currentUserId) return;
+    row = init.settings;
+    tables = init.tables;
+  }
+  applyCloudData(row, buildCloudData(row, tables));
+}
+
+function applyCloudData(row, data) {
+  settings = row;
+  cacheSet('settings', settings);
+  gymState = data.gym;
+  cacheGym();
+  eventosDia = data.cal.dia;
+  eventosAnuales = data.cal.anual;
+  horarioSemanal = data.cal.horario;
+  cacheCalendar();
+  wishlist = data.wishlist;
+  cacheSet('wishlist', wishlist);
+
+  loadSubtypes();
+  Object.keys(gymDrafts).forEach(f => { if (!gymDirty.has(f)) delete gymDrafts[f]; });   // los borradores sin guardar se respetan
+  applySettingsToUi(settings);
+
+  renderGym();
+  refreshCalendarViews();
+  renderWishlist();
+  if (modalOverlay.classList.contains('modal--active')) fillSubclaseSelect(modalSubclase.value);
+}
+
+// ── Calendario: caché y escrituras ──
+function cacheCalendar() { if (currentUserId) cacheSet('calendar', { dia: eventosDia, anual: eventosAnuales, horario: horarioSemanal }); }
+function cloudAddEvent(row) {
+  cacheCalendar();
+  return cloud(client.from('calendar_events').insert(Object.assign({ user_id: currentUserId }, row)));
+}
+function cloudDeleteEvent(id) {
+  cacheCalendar();
+  return cloud(client.from('calendar_events').delete().eq('user_id', currentUserId).eq('id', id));
+}
+
+// ── Cesta de productos ──
+function cacheWishlist() { cacheSet('wishlist', wishlist); }
+
+function renderWishlist() {
+  const list = $('wish-list');
+  if (!list) return;
+  list.innerHTML = '';
+  if (wishlist.length === 0) list.appendChild(makeEl('p', 'empty-note', t('ui.tu_cesta_esta_vacia_por_ahora')));
+
+  wishlist.forEach(item => {
+    const row = makeEl('section', 'check-row');
+    const box = makeEl('input', 'check-row__box');
+    box.type = 'checkbox';
+    box.id = 'wish-box-' + item.id;
+    box.checked = !!item.comprado;
+    box.addEventListener('change', () => {
+      item.comprado = box.checked;
+      cacheWishlist();
+      cloud(client.from('wishlist_items').update({ comprado: item.comprado }).eq('user_id', currentUserId).eq('id', item.id));
+      renderWishlist();
+    });
+    const label = makeEl('label', 'check-row__label' + (item.comprado ? ' check-row__label--done' : ''), item.nombre);
+    label.htmlFor = box.id;
+    row.append(box, label, makeRemoveButton(t('wish.remove'), () => {
+      wishlist = wishlist.filter(x => x.id !== item.id);
+      cacheWishlist();
+      renderWishlist();
+      cloud(client.from('wishlist_items').delete().eq('user_id', currentUserId).eq('id', item.id));
+    }));
+    list.appendChild(row);
+  });
+}
+
+$('wish-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('wish-input');
+  const nombre = input.value.trim();
+  if (!nombre) return;
+  const item = { id: newId(), nombre, comprado: false };
+  wishlist.push(item);
+  input.value = '';
+  cacheWishlist();
+  renderWishlist();
+  cloud(client.from('wishlist_items').insert({ id: item.id, user_id: currentUserId, nombre, comprado: false }));
+});
+
 // ═══════════════ 11b. GYM TRACKER ═══════════════
 // Persistencia: localStorage, en una clave propia para cada usuario ("lifestyle.gym.<id>")
 const GYM_GROUPS = ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Brazo', 'Core'];
@@ -1587,9 +1924,16 @@ function showToast(text) {
   toastTimer = setTimeout(() => el.classList.remove('toast--visible'), 2600);
 }
 
-function allExercises() { return [...GYM_CATALOG, ...gymState.customExercises]; }
-function getExercise(id) {
-  return allExercises().find(e => e.id === id) || { id, nombre: t('gym.deleted_exercise'), grupo: 'Core' };
+function allExercises() { return gymState.catalog; }
+
+// Si un ejercicio ya no está en el catálogo, el historial lo muestra con la copia de nombre/grupo guardada en cada registro
+function getExercise(id, row) {
+  const found = allExercises().find(e => e.id === id);
+  if (found) return found;
+  if (row && row.exName) return { id, nombre: row.exName, grupo: row.exGrupo || 'Core', img: row.exImg };
+  const standard = GYM_CATALOG.find(e => e.id === id);
+  if (standard) return standard;
+  return { id, nombre: t('gym.deleted_exercise'), grupo: 'Core' };
 }
 function exerciseImg(ex) { return ex.img || groupIcon(ex.grupo); }
 
@@ -1601,91 +1945,20 @@ function makeThumb(ex, small) {
   return img;
 }
 
-// ── Guardado / carga (localStorage por usuario) ──
-function gymStorageKey() { return 'lifestyle.gym.' + currentUserId; }
+// ── Estado del gym: se guarda en Supabase (gym_catalog, gym_sessions, gym_cardio, user_settings.imc) ──
+function cacheGym() { if (currentUserId && gymState) cacheSet('gym', gymState); }
 
-function saveGym() {
-  try {
-    localStorage.setItem(gymStorageKey(), JSON.stringify(gymState));
-    return true;
-  } catch (e) {
-    showToast(t('err.storage'));
-    return false;
-  }
+function emptyGymState() {
+  return { catalog: GYM_CATALOG.map((e, i) => Object.assign({}, e, { pos: i + 1 })), sessions: {}, cardio: {}, imc: null };
 }
 
-function loadGym() {
-  let parsed = null;
-  try { parsed = JSON.parse(localStorage.getItem(gymStorageKey())); } catch (e) { parsed = null; }
-  if (parsed && parsed.version === 1) {
-    gymState = parsed;
-    // Si aún son los datos de ejemplo con el IMC inicial antiguo, se pasa al nuevo valor por defecto
-    const i = gymState.imc;
-    if (gymState.sample && i && i.peso === 74 && i.altura === 176 && i.edad === 28 && i.sexo === 'Hombre') {
-      gymState.imc = { peso: 70, altura: 180, edad: 21, sexo: 'Hombre' };
-      saveGym();
-    }
-  } else {
-    gymState = buildSeed();
-    saveGym();
-  }
-}
-
-// Datos de ejemplo realistas (se generan respecto a hoy, para que la vista luzca completa)
-function buildSeed() {
-  const state = {
-    version: 1,
-    sample: true,
-    customExercises: [],
-    sessions: {},
-    cardio: {},
-    imc: { peso: 70, altura: 180, edad: 21, sexo: 'Hombre' }
-  };
-
-  // [ejercicio, kg base, incremento, repeticiones por serie]
-  const routines = [
-    [['press-banca', 60, 2.5, [10, 10, 8, 6]], ['press-inclinado', 22, 1, [12, 10, 10, 8]],
-     ['elevaciones-laterales', 8, 0.5, [15, 12, 12, 10]], ['extension-triceps', 25, 2.5, [12, 12, 10, 10]]],
-    [['dominadas', '—', 0, [8, 8, 6, 5]], ['remo-barra', 50, 2.5, [10, 10, 8, 8]],
-     ['curl-barra', 25, 1.25, [12, 10, 10, 8]], ['face-pull', 20, 2.5, [15, 15, 12, 12]]],
-    [['sentadilla', 80, 5, [10, 8, 8, 6]], ['prensa', 140, 10, [12, 12, 10, 10]],
-     ['peso-muerto-rumano', 70, 2.5, [10, 10, 8, 8]], ['elevacion-gemelos', 60, 5, [15, 15, 12, 12]]]
-  ];
-  const feelings = ['up', 'flat', 'up', 'up', 'down', 'up'];
-  const fmtKg = (n) => String(Math.round(n * 100) / 100);
-
-  const today = new Date();
-  const total = 15;                       // una sesión cada 2 días, de la más antigua a la más reciente
-  const occurrences = [0, 0, 0];
-
-  for (let i = total - 1; i >= 0; i--) {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (1 + i * 2));
-    const fecha = dateToStr(date);
-    const r = (total - 1 - i) % 3;
-    const k = occurrences[r]++;
-
-    state.sessions[fecha] = {
-      n: 4,
-      rows: routines[r].map(([id, base, step, reps], idx) => {
-        const feeling = feelings[(k + idx) % feelings.length];
-        return {
-          id: uid(),
-          exerciseId: id,
-          series: reps.map((rp, s) => ({
-            kg: base === '—' ? '—' : fmtKg(base + k * step + s * step),
-            reps: Math.max(1, rp - (feeling === 'down' ? 1 : 0))
-          })),
-          feeling,
-          obs: feeling === 'down' ? t('gym.sample_tired') : (idx === 0 && k % 2 === 0 ? t('gym.sample_rhythm') : '')
-        };
-      })
-    };
-
-    if (i % 3 === 0) {
-      state.cardio[fecha] = [{ id: uid(), km: Math.round((4 + (i % 4) * 0.7) * 10) / 10, min: 30 + (i % 3) * 3 }];
-    }
-  }
-  return state;
+// Guarda (o borra, si quedó vacía) la sesión de un día
+function cloudSaveSession(fecha) {
+  cacheGym();
+  const session = gymState.sessions[fecha];
+  if (!session) return cloud(client.from('gym_sessions').delete().eq('user_id', currentUserId).eq('fecha', fecha));
+  return cloud(client.from('gym_sessions').upsert(
+    { user_id: currentUserId, fecha, n: session.n, rows: session.rows }, { onConflict: 'user_id,fecha' }));
 }
 
 // ── Borradores de la sesión del día seleccionado ──
@@ -1717,10 +1990,12 @@ function getDraft(fecha) {
 
 function getRows(fecha) { return getDraft(fecha).rows; }
 
-function newRow(exerciseId, n) {
+function newRow(ex, n) {
   return {
     id: uid(),
-    exerciseId,
+    exerciseId: ex.id,
+    exName: ex.nombre,      // copia: el historial sigue legible aunque el ejercicio se borre del catálogo
+    exGrupo: ex.grupo,
     series: Array.from({ length: n }, () => ({ kg: '', reps: 0 })),
     feeling: 'flat',
     obs: ''
@@ -1787,7 +2062,6 @@ function statusFor(row, fecha) {
 // ── Pintar todo ──
 function renderGym() {
   if (!gymState) return;
-  $('gym-clear-sample').hidden = !gymState.sample;
   renderGymDays();
   renderGymPlanning();
   renderGymHistory();
@@ -1902,7 +2176,7 @@ function renderGymPlanning() {
   }
 
   draft.rows.forEach(row => {
-    const ex = getExercise(row.exerciseId);
+    const ex = getExercise(row.exerciseId, row);
     // Referencia: último registro GUARDADO de este ejercicio en un día anterior
     const ref = lastSavedBefore(row.exerciseId, fecha);
     const tr = makeEl('tr');
@@ -2036,7 +2310,8 @@ $('gym-save-btn').addEventListener('click', () => {
   }
 
   gymDirty.delete(fecha);
-  if (saveGym()) showToast(draft.rows.length === 0 ? t('gym.session_deleted') : t('gym.session_saved', { date: fmtDMY(fecha) }));
+  cloudSaveSession(fecha);
+  showToast(draft.rows.length === 0 ? t('gym.session_deleted') : t('gym.session_saved', { date: fmtDMY(fecha) }));
   renderGymDays();
   renderGymHistory();
   renderGymProgress();
@@ -2057,7 +2332,7 @@ function renderGymHistory() {
   let items = [];   // { exerciseId, ref: { fecha, row } | null }
 
   if (planned.length > 0) {
-    items = planned.map(row => ({ exerciseId: row.exerciseId, ref: lastSavedBefore(row.exerciseId, fecha) }));
+    items = planned.map(row => ({ exerciseId: row.exerciseId, row, ref: lastSavedBefore(row.exerciseId, fecha) }));
   } else {
     // Sin ejercicios planificados: últimos ejercicios registrados del mes mostrado
     const { year, month } = getPeriod();
@@ -2070,7 +2345,7 @@ function renderGymHistory() {
         gymState.sessions[d].rows.forEach(row => {
           if (!seen.has(row.exerciseId) && items.length < 12) {
             seen.add(row.exerciseId);
-            items.push({ exerciseId: row.exerciseId, ref: { fecha: d, row } });
+            items.push({ exerciseId: row.exerciseId, row, ref: { fecha: d, row } });
           }
         });
       });
@@ -2083,14 +2358,14 @@ function renderGymHistory() {
 
   // Distribución muscular: nº de ejercicios por grupo
   const counts = {};
-  items.forEach(({ exerciseId }) => {
-    const g = getExercise(exerciseId).grupo;
+  items.forEach(({ exerciseId, row }) => {
+    const g = getExercise(exerciseId, row).grupo;
     counts[g] = (counts[g] || 0) + 1;
   });
   GYM_GROUPS.filter(g => counts[g]).forEach(g => chips.appendChild(makeEl('span', 'chip', grpLabel(g) + ' · ' + counts[g])));
 
-  items.forEach(({ exerciseId, ref }) => {
-    const ex = getExercise(exerciseId);
+  items.forEach(({ exerciseId, row, ref }) => {
+    const ex = getExercise(exerciseId, row);
     const card = makeEl('section', 'history__item');
     const main = makeEl('section', 'history__main');
     main.appendChild(makeEl('span', 'history__name', exLabel(ex)));
@@ -2118,15 +2393,63 @@ function renderPicker() {
   const list = $('gym-ex-list');
   list.innerHTML = '';
 
-  allExercises()
-    .filter(e => group === 'Todos' || e.grupo === group)
-    .forEach(ex => {
+  const groups = group === 'Todos' ? GYM_GROUPS : [group];
+  let shown = 0;
+  groups.forEach(g => {
+    const exercises = allExercises().filter(e => e.grupo === g);
+    if (exercises.length === 0) return;
+    shown++;
+    if (group === 'Todos') list.appendChild(makeEl('p', 'picker__group', grpLabel(g)));
+
+    exercises.forEach(ex => {
+      const row = makeEl('section', 'picker__row');
+
       const btn = makeEl('button', 'picker__item');
       btn.type = 'button';
       btn.append(makeThumb(ex, true), makeEl('span', 'picker__name', exLabel(ex)), makeEl('span', 'group-tag', grpLabel(ex.grupo)));
       btn.addEventListener('click', () => addExerciseToDay(ex.id));
-      list.appendChild(btn);
+
+      const del = makeEl('button', 'picker__remove', '×');
+      del.type = 'button';
+      del.title = t('gym.delete_ex');
+      del.setAttribute('aria-label', t('gym.delete_ex') + ': ' + exLabel(ex));
+      del.addEventListener('click', () => deleteCatalogExercise(ex));
+
+      row.append(btn, del);
+      list.appendChild(row);
     });
+  });
+  if (shown === 0) list.appendChild(makeEl('p', 'empty-note', t('gym.catalog_empty')));
+}
+
+// Quita un ejercicio del catálogo (estado + Supabase). Los registros históricos se conservan intactos.
+function deleteCatalogExercise(ex) {
+  if (!confirm(t('gym.confirm_delete_ex', { name: exLabel(ex) }))) return;
+
+  // Antes de borrarlo, cada registro antiguo guarda una copia de su nombre/grupo/imagen para que el historial siga mostrándose
+  const stamp = (r) => {
+    if (r.exerciseId !== ex.id) return false;
+    let changed = false;
+    if (!r.exName) { r.exName = ex.nombre; r.exGrupo = ex.grupo; changed = true; }
+    if (ex.img && !r.exImg) { r.exImg = ex.img; changed = true; }
+    return changed;
+  };
+  const touched = [];
+  Object.keys(gymState.sessions).forEach(f => {
+    if (gymState.sessions[f].rows.map(stamp).some(Boolean)) touched.push(f);
+  });
+  Object.keys(gymDrafts).forEach(f => gymDrafts[f].rows.forEach(stamp));
+
+  gymState.catalog = gymState.catalog.filter(e => e.id !== ex.id);
+  cacheGym();
+  touched.forEach(f => cloudSaveSession(f));
+  cloud(client.from('gym_catalog').delete().eq('user_id', currentUserId).eq('id', ex.id));
+
+  renderPicker();
+  renderGymPlanning();
+  renderGymHistory();
+  renderGymProgress();
+  showToast(t('gym.ex_deleted'));
 }
 
 function closeGymModal() { gymModal.classList.remove('modal--active'); }
@@ -2148,7 +2471,7 @@ function addExerciseToDay(exerciseId) {
     showMessage($('gym-modal-message'), t('gym.already_in'), 'error');
     return;
   }
-  draft.rows.push(newRow(exerciseId, draft.n));   // con el nº de series actual de la sesión
+  draft.rows.push(newRow(getExercise(exerciseId), draft.n));   // con el nº de series actual de la sesión
   markDirty(fecha);
   closeGymModal();
   renderGymPlanning();
@@ -2198,8 +2521,12 @@ $('gym-new-form').addEventListener('submit', async (e) => {
     }
   }
 
-  gymState.customExercises.push(ex);
-  if (!saveGym()) { gymState.customExercises.pop(); return; }
+  ex.pos = Math.max(0, ...gymState.catalog.map(x => x.pos || 0)) + 1;
+  gymState.catalog.push(ex);
+  cacheGym();
+  cloud(client.from('gym_catalog').insert({
+    user_id: currentUserId, id: ex.id, nombre: ex.nombre, grupo: ex.grupo, img: ex.img || null, es_personalizado: true, pos: ex.pos
+  }));
   renderGymProgress();
   addExerciseToDay(ex.id);
   showToast(t('gym.created', { name: nombre }));
@@ -2316,7 +2643,8 @@ function renderGymCardioList() {
     remove.addEventListener('click', () => {
       gymState.cardio[fecha] = entries.filter(x => x.id !== entry.id);
       if (gymState.cardio[fecha].length === 0) delete gymState.cardio[fecha];
-      saveGym();
+      cacheGym();
+      cloud(client.from('gym_cardio').delete().eq('user_id', currentUserId).eq('id', entry.id));
       renderGymCardio();
       renderGymCardioList();
     });
@@ -2344,8 +2672,10 @@ $('cardio-form').addEventListener('submit', (e) => {
 
   const fecha = gymFecha();
   if (!gymState.cardio[fecha]) gymState.cardio[fecha] = [];
-  gymState.cardio[fecha].push({ id: uid(), km, min });
-  saveGym();
+  const entry = { id: uid(), km, min };
+  gymState.cardio[fecha].push(entry);
+  cacheGym();
+  cloud(client.from('gym_cardio').insert({ user_id: currentUserId, id: entry.id, fecha, distancia_km: km, tiempo_min: min }));
 
   e.target.reset();
   renderGymCardio();
@@ -2426,7 +2756,8 @@ $('imc-form').addEventListener('submit', (e) => {
   }
 
   gymState.imc = data;
-  saveGym();
+  cacheGym();
+  saveSettings({ imc: data });
   renderGymImc();
   showToast(t('imc.done'));
 });
@@ -2437,11 +2768,22 @@ function formatSeriesCell(serie) {
   return (serie.kg === '—' ? 'PC' : serie.kg === '' ? '?' : serie.kg) + ' × ' + serie.reps;
 }
 
+// Catálogo actual + ejercicios que solo existen en el historial (borrados del catálogo)
+function progressExercises() {
+  const list = allExercises().slice();
+  const known = new Set(list.map(e => e.id));
+  Object.keys(gymState.sessions).sort().forEach(f => gymState.sessions[f].rows.forEach(r => {
+    if (!known.has(r.exerciseId)) { known.add(r.exerciseId); list.push(getExercise(r.exerciseId, r)); }
+  }));
+  return list;
+}
+
 function renderGymProgress() {
   const select = $('gym-progress-ex');
   select.innerHTML = '';
+  const all = progressExercises();
   GYM_GROUPS.forEach(group => {
-    const list = allExercises().filter(e => e.grupo === group);
+    const list = all.filter(e => e.grupo === group);
     if (list.length === 0) return;
     const og = document.createElement('optgroup');
     og.label = grpLabel(group);
@@ -2454,12 +2796,11 @@ function renderGymProgress() {
   });
 
   // Por defecto: el primer ejercicio que ya tenga sesiones guardadas
-  if (!gymProgressEx || !allExercises().some(e => e.id === gymProgressEx)) {
-    const used = allExercises().find(e =>
-      Object.values(gymState.sessions).some(s => s.rows.some(r => r.exerciseId === e.id)));
-    gymProgressEx = (used || allExercises()[0]).id;
+  if (!gymProgressEx || !all.some(e => e.id === gymProgressEx)) {
+    const used = all.find(e => Object.values(gymState.sessions).some(s => s.rows.some(r => r.exerciseId === e.id)));
+    gymProgressEx = used ? used.id : (all[0] ? all[0].id : null);
   }
-  select.value = gymProgressEx;
+  if (gymProgressEx) select.value = gymProgressEx;
 
   // Las 5 sesiones más recientes de ese ejercicio
   const records = [];
@@ -2510,23 +2851,11 @@ $('gym-progress-ex').addEventListener('change', () => {
   renderGymProgress();
 });
 
-// ── Datos de ejemplo ──
-$('gym-clear-sample').addEventListener('click', () => {
-  if (!confirm(t('gym.confirm_clear'))) return;
-  gymState = { version: 1, sample: false, customExercises: gymState.customExercises, sessions: {}, cardio: {}, imc: null };
-  gymDrafts = {};
-  gymDirty = new Set();
-  saveGym();
-  renderGym();
-  showToast(t('gym.sample_deleted'));
-});
-
 // ── Arranque y cambio de mes/año ──
 function initGym() {
   gymDrafts = {};
   gymDirty = new Set();
   gymProgressEx = null;
-  loadGym();
   const { year, month } = getPeriod();
   gymDay = defaultActiveDay(year, month);
   renderGym();
@@ -2541,6 +2870,7 @@ function onGymPeriodChange() {
 
 // ═══════════════ 12. CALENDARIO, EVENTOS Y HORARIO SEMANAL ═══════════════
 // Tres colecciones independientes (localStorage, una clave propia por usuario):
+// Se guardan en Supabase (tabla calendar_events, columna kind) con caché local.
 //   eventosDia      { 'YYYY-MM-DD': [ { id, time, title } ] }        → solo ese día concreto
 //   eventosAnuales  { 'MM-DD':      [ { id, time, title } ] }        → se repiten todos los años
 //   horarioSemanal  { 'YYYY-MM-DD': [ { id, start, end, title } ] }  → bloques del horario
@@ -2549,45 +2879,6 @@ DAY_SHORT.splice(0, 7, ...tList('days_short'));
 const SCHED_ROW_H = 44;   // alto de una hora en la cuadrícula (px)
 
 const pad2 = (n) => String(n).padStart(2, '0');
-
-function calKey(name) { return 'lifestyle.' + name + '.' + currentUserId; }
-
-function readCollection(name) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(calKey(name)));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-  } catch (e) { /* se empieza vacío */ }
-  return null;
-}
-
-function saveCollection(name, data) {
-  try {
-    localStorage.setItem(calKey(name), JSON.stringify(data));
-    return true;
-  } catch (e) {
-    showToast(t('err.storage'));
-    return false;
-  }
-}
-
-function loadCalendarData() {
-  eventosDia = readCollection('eventosDia');
-  if (eventosDia === null) {
-    // Migración de la versión anterior (clave "events"): eventos por día, sin el estado "hecho"
-    eventosDia = {};
-    try {
-      const old = JSON.parse(localStorage.getItem('lifestyle.events.' + currentUserId)) || {};
-      Object.keys(old).forEach(f => {
-        if (Array.isArray(old[f])) {
-          eventosDia[f] = old[f].filter(e => e && e.title).map(e => ({ id: e.id || uid(), time: e.time || '', title: e.title }));
-        }
-      });
-    } catch (e) { eventosDia = {}; }
-    saveCollection('eventosDia', eventosDia);
-  }
-  eventosAnuales = readCollection('eventosAnuales') || {};
-  horarioSemanal = readCollection('horarioSemanal') || {};
-}
 
 // ── Fechas y semanas ──
 function shiftDate(fecha, days) {
@@ -2646,18 +2937,16 @@ function deleteItem(item, fecha) {
   if (item.source === 'dia') {
     eventosDia[fecha] = (eventosDia[fecha] || []).filter(e => e.id !== item.id);
     if (eventosDia[fecha].length === 0) delete eventosDia[fecha];
-    saveCollection('eventosDia', eventosDia);
   } else if (item.source === 'anual') {
     if (!confirm(t('cal.confirm_annual'))) return;
     const key = fecha.slice(5);
     eventosAnuales[key] = (eventosAnuales[key] || []).filter(e => e.id !== item.id);
     if (eventosAnuales[key].length === 0) delete eventosAnuales[key];
-    saveCollection('eventosAnuales', eventosAnuales);
   } else {
     horarioSemanal[fecha] = (horarioSemanal[fecha] || []).filter(a => a.id !== item.id);
     if (horarioSemanal[fecha].length === 0) delete horarioSemanal[fecha];
-    saveCollection('horarioSemanal', horarioSemanal);
   }
+  cloudDeleteEvent(item.id);
   refreshCalendarViews();
 }
 
@@ -2822,9 +3111,10 @@ $('event-form').addEventListener('submit', (e) => {
   if (!title) return;
   ensureCalSelected();
 
+  const ev = { id: uid(), time: $('event-time').value || '', title };
   if (!eventosDia[calSelected]) eventosDia[calSelected] = [];
-  eventosDia[calSelected].push({ id: uid(), time: $('event-time').value || '', title });
-  if (!saveCollection('eventosDia', eventosDia)) { eventosDia[calSelected].pop(); return; }
+  eventosDia[calSelected].push(ev);
+  cloudAddEvent({ id: ev.id, kind: 'dia', fecha: calSelected, hora: ev.time || null, titulo: title });
 
   $('event-title').value = '';
   $('event-time').value = '';
@@ -2851,9 +3141,10 @@ $('annual-form').addEventListener('submit', (e) => {
   if (!title || !fecha) return;
 
   const key = fecha.slice(5);   // MM-DD
+  const ev = { id: uid(), time: $('annual-time').value || '', title };
   if (!eventosAnuales[key]) eventosAnuales[key] = [];
-  eventosAnuales[key].push({ id: uid(), time: $('annual-time').value || '', title });
-  if (!saveCollection('eventosAnuales', eventosAnuales)) { eventosAnuales[key].pop(); return; }
+  eventosAnuales[key].push(ev);
+  cloudAddEvent({ id: ev.id, kind: 'anual', md: key, hora: ev.time || null, titulo: title });
 
   calModal.classList.remove('modal--active');
   showToast(t('cal.annual_saved', { day: t('fmt.day_month', { d: Number(key.slice(3)), month: monthLower(Number(key.slice(0, 2)) - 1) }) }));
@@ -2997,9 +3288,10 @@ $('sched-form').addEventListener('submit', (e) => {
     return;
   }
 
+  const block = { id: uid(), start, end, title };
   if (!horarioSemanal[fecha]) horarioSemanal[fecha] = [];
-  horarioSemanal[fecha].push({ id: uid(), start, end, title });
-  if (!saveCollection('horarioSemanal', horarioSemanal)) { horarioSemanal[fecha].pop(); return; }
+  horarioSemanal[fecha].push(block);
+  cloudAddEvent({ id: block.id, kind: 'horario', fecha, inicio: start, fin: end, titulo: title });
 
   schedModal.classList.remove('modal--active');
   refreshCalendarViews();
@@ -3022,13 +3314,20 @@ $('sched-copy-btn').addEventListener('click', () => {
   if (hasCurrent && !confirm(t('sched.confirm_merge'))) return;
 
   let added = 0;
+  const newRows = [];
   toCopy.forEach(({ target, a }) => {
     if (!horarioSemanal[target]) horarioSemanal[target] = [];
     const exists = horarioSemanal[target].some(x => x.start === a.start && x.end === a.end && x.title === a.title);
-    if (!exists) { horarioSemanal[target].push({ id: uid(), start: a.start, end: a.end, title: a.title }); added++; }
+    if (!exists) {
+      const block = { id: uid(), start: a.start, end: a.end, title: a.title };
+      horarioSemanal[target].push(block);
+      newRows.push({ user_id: currentUserId, id: block.id, kind: 'horario', fecha: target, inicio: a.start, fin: a.end, titulo: a.title });
+      added++;
+    }
   });
 
-  saveCollection('horarioSemanal', horarioSemanal);
+  cacheCalendar();
+  if (newRows.length) cloud(client.from('calendar_events').insert(newRows));
   refreshCalendarViews();
   showToast(added > 0 ? tp('sched.copied', added) : t('sched.all_there'));
 });
@@ -3092,23 +3391,6 @@ $('sched-download-btn').addEventListener('click', () => {
   showToast(t('sched.downloaded', { n: info.week }));
 });
 
-// ═══════════════ 12b. SUB-PESTAÑAS (móvil) ═══════════════
-// En pantallas pequeñas cada sección muestra un solo bloque a la vez (controles segmentados).
-// En escritorio los botones están ocultos y se ven todas las tarjetas.
-function showPane(viewEl, pane) {
-  viewEl.querySelectorAll('[data-pane]').forEach(card => card.classList.toggle('pane--off', card.dataset.pane !== pane));
-  viewEl.querySelectorAll('[data-pane-target]').forEach(btn => btn.classList.toggle('subtabs__btn--active', btn.dataset.paneTarget === pane));
-  resizeCharts();
-}
-
-document.querySelectorAll('[data-subtabs]').forEach(nav => {
-  const viewEl = nav.closest('.view');
-  nav.querySelectorAll('[data-pane-target]').forEach(btn => {
-    btn.addEventListener('click', () => showPane(viewEl, btn.dataset.paneTarget));
-  });
-  showPane(viewEl, nav.querySelector('[data-pane-target]').dataset.paneTarget);
-});
-
 // ═══════════════ 12c. IDIOMA: REPINTAR LA INTERFAZ AL CAMBIAR ═══════════════
 function rebuildPeriodMonths() {
   const keep = periodMonth.value;
@@ -3134,7 +3416,9 @@ document.addEventListener('langchange', () => {
   Object.keys(FIN_LABELS).forEach(c => { FIN_LABELS[c] = t('cat.' + c); });
   rebuildPeriodMonths();
   refreshLocation();
+  setSync($('sync-status') ? $('sync-status').dataset.state : 'synced');
   if (!currentUserId) return;
+  if (settings && settings.lang !== getLang()) saveSettings({ lang: getLang() });
 
   applyAmountRules();   // ayuda del campo "Monto" del formulario de finanzas
   if (modalOverlay.classList.contains('modal--active')) fillSubclaseSelect(modalSubclase.value);
@@ -3143,6 +3427,7 @@ document.addEventListener('langchange', () => {
   if (habitData.year) renderHabitos();
   if (financeData.year) renderFinanzas();
   if (gymState) renderGym();
+  renderWishlist();
   renderCalendar();
 });
 
@@ -3151,6 +3436,15 @@ applyTranslations();
 applyAmountRules();   // ayuda del campo "Monto" en el idioma activo
 
 // ═══════════════ 13. ARRANQUE: ¿YA HAY SESIÓN ABIERTA? ═══════════════
+// onAuthStateChange: mantiene la app alineada con la sesión (otra pestaña, caducidad, cierre de sesión).
+// Las llamadas a Supabase se difieren con setTimeout para no bloquear el cliente dentro del callback.
+client.auth.onAuthStateChange((event, session) => {
+  setTimeout(() => {
+    if (event === 'SIGNED_OUT') leaveApp();
+    else if (session && session.user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) enterApp(session.user);
+  }, 0);
+});
+
 client.auth.getSession().then(({ data }) => {
   if (data.session) enterApp(data.session.user);
 });
